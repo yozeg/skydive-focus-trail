@@ -24,10 +24,15 @@ Four minutes later, the red **Return #1** card sits above the sign-in bug. The c
 
 Skydive can bring the email back into focus with one command, `#1`. The green card shows exactly where to resume.
 
-<p align="center">
-  <a href="docs/Threadbar-Return-Reminder.png"><img src="docs/Threadbar-Return-Reminder.png" width="360" valign="top" alt="Before returning. Red RETURN #1 shows Draft the launch email, 4 min away and Switched to Fix mobile sign-in. Green IN FOCUS #2 shows the sign-in bug."></a>
-  <a href="docs/Threadbar-Return-Resumed.png"><img src="docs/Threadbar-Return-Resumed.png" width="360" valign="top" alt="After returning. The email is in focus again with the saved note Add the demo link below the opening line. The unfinished sign-in task now has a countdown."></a>
-</p>
+<p align="center"><strong>1 · Before returning</strong><br>The email is waiting. The red card tells you exactly where to resume.</p>
+
+<p align="center"><a href="docs/Threadbar-Return-Reminder.png"><img src="docs/Threadbar-Return-Reminder.png" width="360" valign="top" alt="Before returning. Red RETURN #1 shows Draft the launch email, 4 min away and Switched to Fix mobile sign-in. Green IN FOCUS #2 shows the sign-in bug."></a></p>
+
+---
+
+<p align="center"><strong>2 · After returning</strong><br>The email is back in focus. The sign-in task keeps its own countdown.</p>
+
+<p align="center"><a href="docs/Threadbar-Return-Resumed.png"><img src="docs/Threadbar-Return-Resumed.png" width="360" valign="top" alt="After returning. The email is in focus again with the saved note Add the demo link below the opening line. The unfinished sign-in task now has a countdown."></a></p>
 
 Even when the panel is collapsed, Skydive can read **↩ #1** beside the current task. The strip keeps the reminder visible while you work.
 
@@ -145,10 +150,15 @@ The button only writes to the clipboard. You control the editable instructions. 
 
 Every action is also available manually. You can use Focus Trail without running Skydive. Click a task title to switch, click the red **Return** card to resume it, or use the same commands Skydive uses. The buttons, keyboard shortcuts and settings all work on the same list, so you can take over at any point.
 
-<p align="center">
-  <img src="docs/Threadbar-Panel.png" alt="Personal tasks with actions and a focused prototype review" width="355">
-  <img src="docs/Threadbar-Sky.png" alt="Sky editor with two assignments and a meeting comment" width="355">
-</p>
+<p align="center"><strong>Task panel</strong><br>Click a task to focus it or use the actions on its row.</p>
+
+<p align="center"><img src="docs/Threadbar-Panel.png" alt="Personal tasks with actions and a focused prototype review" width="355"></p>
+
+---
+
+<p align="center"><strong>Sky editor</strong><br>Paste several actions and check the receipt in one place.</p>
+
+<p align="center"><img src="docs/Threadbar-Sky.png" alt="Sky editor with two assignments and a meeting comment" width="355"></p>
 
 | Shortcut | What happens |
 | --- | --- |
@@ -172,10 +182,15 @@ Check the shortcuts shown on your Mac. If quick input conflicts with another reg
 
 The left panel shows 15 seconds on the bug and 1 minute 45 seconds until the reminder appears. The history on the right records the original note, nine minutes in focus, the switch to the bug, the reminder and the return four minutes after the switch.
 
-<p align="center">
-  <img src="docs/Threadbar-Return-Switch.png" width="335" alt="Task 1 retains the demo link note with 1:45 left in the countdown. Task 2 has been in focus for 15 seconds.">
-  <img src="docs/Threadbar-Return-History.png" width="335" alt="Activity for the email shows Switched tasks, Lost focus after two minutes and In focus after four minutes away.">
-</p>
+<p align="center"><strong>At the switch</strong><br>The previous task keeps its note while the countdown runs.</p>
+
+<p align="center"><img src="docs/Threadbar-Return-Switch.png" width="335" alt="Task 1 retains the demo link note with 1:45 left in the countdown. Task 2 has been in focus for 15 seconds."></p>
+
+---
+
+<p align="center"><strong>After the reminder</strong><br>History records the interruption and the return.</p>
+
+<p align="center"><img src="docs/Threadbar-Return-History.png" width="335" alt="Activity for the email shows Switched tasks, Lost focus after two minutes and In focus after four minutes away."></p>
 
 </details>
 
@@ -209,10 +224,15 @@ The red trash icon requests the same confirmation. After clearing, undo remains 
 
 Both editors color commands as Skydive types or pastes them. In `/pause 1 >2 Review the design`, amber marks the pause on task #1. Green shows that task #2 takes focus and gets the note “Review the design”. In `/wait 3 ;; @3 Ask Alex for a date`, blue marks the wait and violet marks the separate note.
 
-<p align="center">
-  <img src="docs/Threadbar-Sky-Commands.png" width="390" valign="top" alt="Sky editor with four color-coded commands on three lines. The note after the green arrow belongs to task 2.">
-  <img src="docs/Threadbar-Quick-Commands.png" width="340" valign="top" alt="Quick input with amber pause, green focus and violet note on one line.">
-</p>
+<p align="center"><strong>Sky editor</strong><br>One operation per line. The green part of a handoff marks the new focus.</p>
+
+<p align="center"><img src="docs/Threadbar-Sky-Commands.png" width="390" valign="top" alt="Sky editor with four color-coded commands on three lines. The note after the green arrow belongs to task 2."></p>
+
+---
+
+<p align="center"><strong>Quick input</strong><br>Separate commands on the same line with two semicolons.</p>
+
+<p align="center"><img src="docs/Threadbar-Quick-Commands.png" width="340" valign="top" alt="Quick input with amber pause, green focus and violet note on one line."></p>
 
 The [full-screen guide](docs/Threadbar-Guide.png) uses the same colors. Compare the unsent batch on [Graphite](docs/Threadbar-Sky-Colors.png) and [Paper](docs/Threadbar-Sky-Colors-Paper.png). Copying a command preserves the original plain text.
 
