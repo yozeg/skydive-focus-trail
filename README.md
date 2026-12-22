@@ -296,7 +296,7 @@ Use the same commands in quick input, Sky, the settings field or the local `run`
 
 Ask your agent “Where did I leave off?” It can show the interrupted task, the next step you recorded and what took its place. Ask “Take me back” to switch. The [Focus Trail skill](skills/focus-trail/SKILL.md) teaches compatible agents how to read the board and record switches through MCP or the local CLI.
 
-First [install and run the app](#install). From the workspace where you want the skill, use the [skills CLI](https://skills.sh/docs/cli).
+First [install and run the app](#install). Review the [skill on skills.sh](https://www.skills.sh/yozeg/skydive-focus-trail/focus-trail). From the workspace where you want it, use the [skills CLI](https://skills.sh/docs/cli).
 
 ```sh
 npx skills add yozeg/skydive-focus-trail --skill focus-trail
@@ -310,7 +310,7 @@ For a local client that accepts Python MCP bundles, download **skydive-focus-tra
 
 The bundle contains the [Python bridge](Tools/threadbar), its manifest, an icon and the MIT license. It requires `/usr/bin/python3` and the running Focus Trail 1.9.0 app on the same Mac. It uses the app’s local socket. Only enable it in a trusted client. Tools can read personal notes, change tasks and replace a weekly review. Your client may forward tool results to its model provider.
 
-To reproduce the bundle and compare its digest with the checked-in manifest, run `Tools/package-mcp` from the matching checkout. The [MCP Registry metadata](server.json) uses `io.github.yozeg/skydive-focus-trail`.
+To reproduce the bundle and compare its digest with the checked-in manifest, run `Tools/package-mcp` from the matching checkout. The [official MCP Registry entry](https://registry.modelcontextprotocol.io/?q=skydive-focus-trail) matches [server.json](server.json) and uses `io.github.yozeg/skydive-focus-trail`.
 
 ## Local API and MCP
 
