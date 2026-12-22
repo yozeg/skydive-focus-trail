@@ -367,7 +367,40 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
               limited.updating(live).sessions.isEmpty, "zero-row totals include all sessions")
     }
 
+    static func dailyChecks() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 5 * 3600 + 1800)!
+        let now = Date(timeIntervalSince1970: 1_770_000_000)
+        let start = calendar.startOfDay(for: now)
+        var board = Board()
+        board.items = [Item(id: 1, title: "Work", phase: .focus, since: start),
+                       Item(id: 2, title: "Done", phase: .done, since: start)]
+        func entry(_ text: String, date: Date? = nil, task: Int = 1, action: String = "Note", cancels: UUID? = nil) -> Entry {
+            Entry(id: UUID(), batch: UUID(), time: date ?? now, item: task, title: "Old name",
+                  action: action, detail: text, source: "Panel", cancels: cancels)
+        }
+        let gone = entry("Cancelled")
+        let history = [entry("Yesterday", date: start.addingTimeInterval(-1)),
+                       entry("Midnight", date: start), gone, entry("Undo", cancels: gone.batch),
+                       entry("Closed", task: 2), entry("Window", action: "Window linked"),
+                       entry("Future", date: now.addingTimeInterval(20)), entry("Current")]
+        let text = board.today(history, at: now, calendar: calendar)
+        check(text.contains("00:00") && text.contains("Midnight") && text.contains("Current") &&
+              text.components(separatedBy: "\n").count == 3, "daily activity starts at local midnight")
+        check(["Yesterday","Cancelled","Closed","Window","Old name","Future"].allSatisfy { !text.contains($0) },
+              "daily context omits old titles, links, closed work, future and undone events")
+        let many = (1...12).map { entry("Row \($0)") }
+        let lines = board.today(many, at: now, calendar: calendar).components(separatedBy: "\n")
+        check(lines.count == 9 && lines[1].contains("Row 12") && lines.last!.contains("Row 5"), "eight most recent events")
+        check(board.handoff(task: 1, weekly: nil, journal: history) == board.skyContext(task: 1),
+              "single-task handoff excludes daily activity")
+        board.members = ["Alex","Sam"]
+        board.meetingID = UUID()
+        check(board.today(history, at: now, calendar: calendar).isEmpty, "no personal timeline in meetings")
+    }
+
     static func exercise() throws {
+        dailyChecks()
         try performanceChecks()
         try sessionChecks()
         try appearanceChecks()

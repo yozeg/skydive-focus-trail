@@ -15,6 +15,9 @@ ditto Resources/Languages "$app/Contents/Resources/Languages"
 for dir in Resources/*.lproj; do
     ditto "$dir" "$app/Contents/Resources/$(basename "$dir")"
 done
+if [[ -n "${FOCUS_LIBPQ:-}" ]]; then
+    cp "$FOCUS_LIBPQ/COPYRIGHT" "$app/Contents/Resources/PostgreSQL-LICENSE"
+fi
 cp Tools/week.py "$app/Contents/Resources/week.py"
 cp Tools/threadbar "$app/Contents/Resources/threadbarctl"
 cp docs/Skydive-rules.txt "$app/Contents/Resources/Skydive-rules.txt"

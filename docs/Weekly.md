@@ -1,13 +1,54 @@
-# A weekly brief for SkyDive
+# Daily activity and the weekly brief
 
 Open **Weekly brief** with the calendar and clock icon on the personal panel or its collapsed strip. The first row shows live focus and two independent times. **Reviewed through** is the cutoff for the last human or agent review. **Local check** is when the Mac last looked for changes. Reading the board works offline.
 
-**Context** or `/context` copies the open list, the return trail, pinned steps and the weekly brief to the clipboard. A client's `context` request returns the same text without changing the clipboard. Read the current task and interrupted work first. Ask about one next step. Check newer activity before suggesting that anything is complete. The brief can include sensitive work. Use the on-screen view if the clipboard is busy. Copying never sends a message.
+**Context** or `/context` copies the open list, the return trail, pinned steps, today’s recent activity and the weekly brief to the clipboard. A client's `context` request returns the same text without changing the clipboard. Read the current task and interrupted work first. Ask about one next step. Check newer activity before suggesting that anything is complete. The brief can include sensitive work. Use the on-screen view if the clipboard is busy. Copying never sends a message.
 
 - **Focus** selects an existing task. **Add to list** creates a ready task with its suggested plan. It preserves focus and supports a single undo. Source text never runs as a tracker command.
 - **Copy sources** copies references for one card. Inspect these when an earlier conclusion conflicts with a recent report. A review or an agent report alone does not establish completion.
 - **Refresh local** starts an asynchronous check immediately. A check can be paused or resumed from the header. While the app runs, the first eligible check is due at startup and another is due every 30 minutes. A missed check runs when the personal board is active again. Failed reads keep the last good brief. Individual outages appear by name.
 - **Copy web request** copies a request for Codex. Paste it into a trusted session with access to your accounts. This is an explicit request to re-evaluate the last seven days, including web conversations. A background check never opens a browser, signs in, sends text or starts an AI session.
+
+## Today on this Mac
+
+**Today** copies a short activity list. The `today` client command and `threadbar_today` return it in the `context` field without changing the clipboard. The app reads the current personal journal, which keeps the most recent 5,000 events in memory. It selects up to eight eligible events from local midnight through the current time, newest first. A restart reloads the journal. Midnight changes the selection without deleting history.
+
+Task creation, focus switches, interruptions, status changes and notes can appear. Only tasks that are still open qualify. The result omits undone batches, old task names, window links and meeting data. A note preview is capped at 140 characters. An empty day returns an empty string. The separate **Sessions** view measures work across launches. A session can cross midnight.
+
+To contribute, use the same commands that update the board. A compatible client can call `threadbar_run` with `{"text":"@3 Waiting for a reply"}` or `threadbar_batch` with `{"text":"@3 Sent the draft\n#7 Review the test results"}`. Read the live IDs first. This produces a real task event and updates Today automatically. There is no second diary to maintain.
+
+## Populate the brief through MCP
+
+1. Read `threadbar_context` once when resuming work. For a review, also read `threadbar_week` to get the full previous set and its cutoff. Check recent source material only with the owner's permission.
+2. Build one complete replacement with 1–24 cards. Preserve still-relevant cards. Use Unix seconds and replace the example timestamps with the real review cutoff and evidence time. Supply the fields directly as arguments, without a file path or an outer text field.
+3. Call `threadbar_week_import` once. Confirm `ok`, `weekThrough` and `cardCount`, then read `threadbar_week` again. This changes the reviewed layer only. A proposed next step remains plain text.
+4. If a private source profile is configured, `threadbar_week_refresh` requests one local check. Poll `threadbar_week` and inspect `refreshing`, `refreshError` and `week.activity.issues`. A successful request means the check was scheduled. The reviewed text changes only after another import.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "threadbar_week_import",
+    "arguments": {
+      "through": 1797894000,
+      "coverage": "Reviewed the design thread. No web chats were available.",
+      "cards": [{
+        "id": "design",
+        "title": "Compare the two layouts",
+        "at": 1797890000,
+        "status": "next",
+        "summary": "Both layouts are ready.",
+        "next": "Review at a narrow width.",
+        "refs": ["Design thread · sample"]
+      }]
+    }
+  }
+}
+```
+
+The MCP client passes the object through the same local socket as the CLI. File paths, executable names, permission changes and raw source profile fields are outside its import schema. A refresh cannot grant itself access to another project. These four tools are personal only. Meeting context continues to show the shared list.
 
 ## Prepare a review
 

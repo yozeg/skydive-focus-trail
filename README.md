@@ -6,7 +6,7 @@ SkyDive lets you move from one idea to the next in seconds. Focus Trail keeps tr
 
 Designed for people who switch context often, including people with ADHD. SkyDive can run the whole panel for you. In one paste it can save a next step, put one task on hold and bring another into focus. You can take over at any time.
 
-[Set up SkyDive](docs/Skydive-Setup.txt) · [See a return](#pick-up-where-you-left-off) · [Weekly brief](#start-with-your-week) · [Review sessions](#session-history) · [Commands](#commands) · [Install](#install) · [Manual controls](#manual-controls)
+[Set up SkyDive](docs/Skydive-Setup.txt) · [See a return](#pick-up-where-you-left-off) · [Today and this week](#start-with-your-week) · [Review sessions](#session-history) · [Commands](#commands) · [Install](#install) · [Manual controls](#manual-controls)
 
 [Release checklist](docs/Release-checklist.md) · [Performance results](docs/Performance.md) · [macOS checks](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml)
 
@@ -84,7 +84,15 @@ SkyDive can pick up an unfinished project even after a few days away. Open **Wee
 
 Each card has a dated summary, a suggested next step and a button to copy its sources. **Focus** returns to an existing task. **Add to list** queues a candidate without interrupting the current task. Suggestions stay separate from your board and session totals until you act.
 
-**Context** copies open tasks, notes and a bounded weekly handoff to your clipboard. A single task copy stays scoped to that task. Meetings never include personal cards. SkyDive can also read the screen directly without MCP or the clipboard.
+**Context** answers three questions in order. What's active? What changed today? What should I revisit from last week?
+
+| Layer | How it gets populated | Where to read it |
+| --- | --- | --- |
+| Live board | Record a switch, plan or note from the panel, a shortcut, the CLI or MCP. The previous focus keeps its return trail. | Strip, panel or `threadbar_state` |
+| Today | The app selects the latest eight eligible events on open personal tasks since local midnight. This works before the first weekly import. | Calendar → **Today** or `threadbar_today` |
+| Weekly review | A person or an agent reviews seven days of work and imports dated cards with sources. Optional local checks flag newer activity. | Calendar → **Weekly brief** or `threadbar_week` |
+
+One `threadbar_context` call returns the combined handoff without touching the clipboard. The **Context** button copies it. A single-task request stays scoped to that task. Meetings exclude both personal time ranges. SkyDive can read the panel without an MCP connection.
 
 Use **Copy web request** to ask Codex for a seven-day review of Codex, Antigravity, ChatGPT and Gemini. You choose when to share the request and which conversations are available. With an optional private source profile, **Refresh local** checks for subsequent activity on this Mac. The same check can run every 30 minutes while Focus Trail is running. Project Memory can supply past decisions and Graphify can link them to source files. Local checks mark changes for review and leave task status alone.
 
@@ -108,9 +116,9 @@ Click the **bar chart** on the panel or compact strip, or type `/stats`. Pick a 
 
 For a Skydive-led installation, start with the [setup prompt](docs/Skydive-Setup.txt). It covers installation, copying the rules and checking that your existing ChatGPT instructions are preserved.
 
-Focus Trail 1.8.1 runs locally on **macOS 26 or later**. The development build was checked on Apple Silicon. Use Xcode with a current macOS SDK, Homebrew PostgreSQL 16, and Python 3 for the CLI, MCP and checks. The app starts a separate PostgreSQL cluster on a private Unix socket. You do not need to start a Homebrew service.
+Focus Trail 1.9.0 runs locally on **macOS 26 or later**. The development build was checked on Apple Silicon. Use Xcode with a current macOS SDK, Homebrew PostgreSQL 16, and Python 3 for the CLI, MCP and checks. The app starts a separate PostgreSQL cluster on a private Unix socket. You do not need to start a Homebrew service.
 
-To **build from source**, review the [installer](Tools/install) and open Terminal. Skip the first two commands if you are already in a clean checkout. You can also use the [tagged source](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.8.1).
+To **build from source**, review the [installer](Tools/install) and open Terminal. Skip the first two commands if you are already in a clean checkout. For a versioned checkout, see the [releases](https://github.com/yozeg/skydive-focus-trail/releases) and follow the README for your tag.
 
 ```sh
 git clone https://github.com/yozeg/skydive-focus-trail.git
@@ -121,7 +129,7 @@ Tools/install
 
 To start with the Sky editor selected, pass `--start-sky` to `Tools/install` or `Install.command`. Add `--start-hidden` for a background launch or `--start-expanded` for an open panel. These flags apply to that launch only.
 
-**From a local package**, verify the matching `.zip.sha256` file with `shasum -a 256 -c Focus-Trail-for-SkyDive-1.8.1-macOS-arm64.zip.sha256`, extract the ZIP and run `Install.command`. To create a ZIP on your own Mac run `Tools/package` from the project root. The build is ad hoc signed and architecture-specific. It has no Apple notarization. If macOS blocks a downloaded build, build from trusted source on your Mac.
+**From a local package**, verify the matching `.zip.sha256` file with `shasum -a 256 -c Focus-Trail-for-SkyDive-1.9.0-macOS-arm64.zip.sha256`, extract the ZIP and run `Install.command`. To create a ZIP on your own Mac run `Tools/package` from the project root. The default build is ad hoc signed and architecture-specific. It has no Apple notarization. See [Signing a build](docs/Signing.md) for separate development and Developer ID builds. If macOS blocks a downloaded build, build from trusted source on your Mac.
 
 Both paths install in `~/Applications/Threadbar.app`. Save drafts and quit any running copy before upgrading. The installer checks the application identity, keeps the previous bundle in a local staging folder during replacement and leaves the database alone. The menu bar icon toggles the panel. Right-click the icon to open **Appearance**, get help, move the panel or quit.
 
@@ -295,6 +303,8 @@ client="$HOME/Applications/Threadbar.app/Contents/Resources/threadbarctl"
 "$client" rules
 "$client" instructions
 "$client" state
+"$client" context
+"$client" today
 "$client" context --id 3
 "$client" week
 "$client" history --id 3 --limit 10
@@ -314,7 +324,20 @@ codex mcp add threadbar -- "$HOME/Applications/Threadbar.app/Contents/Resources/
 codex mcp get threadbar
 ```
 
-Read with `threadbar_stats`, `threadbar_state`, `threadbar_history`, `threadbar_context`, `threadbar_summary`, `threadbar_instructions`, `threadbar_rules` or `threadbar_settings`. Write with `threadbar_run` and `threadbar_batch`. Connecting an MCP client does not configure Skydive.
+### Populate context through MCP
+
+A compatible agent can make one read at startup and write only when something changes. The interface is available to clients you connect separately. SkyDive can operate the same board through the UI.
+
+| Purpose | MCP tools | Effect |
+| --- | --- | --- |
+| Resume | `threadbar_context`, `threadbar_today`, `threadbar_week` | Read the handoff, recent personal activity or full review |
+| Track work | `threadbar_run`, `threadbar_batch` | Save task changes and notes. These populate Today automatically. |
+| Update the brief | `threadbar_week_import` | Replace the entire reviewed set with a validated object. Read first and retain still-relevant cards. |
+| Check local sources | `threadbar_week_refresh` | Request an asynchronous check of configured sources. Poll `threadbar_week` until `refreshing` is false. |
+| Inspect the list | `threadbar_state`, `threadbar_history`, `threadbar_stats`, `threadbar_summary` | Read current tasks, events, durations or the meeting recap |
+| Learn the controls | `threadbar_instructions`, `threadbar_rules`, `threadbar_settings` | Read the guide, reusable rules or appearance |
+
+See [MCP requests and privacy boundaries](docs/Weekly.md#populate-the-brief-through-mcp) for a complete example. The 1.8.1 MCP bridge exposed task updates and the combined handoff. The four dedicated day and week tools require the 1.9.0 app and client.
 
 The `stats` method returns all-time totals for the active list and up to 200 recent session records (30 by default). Use `--limit 0` for totals only. Rows are keyed by task number. Durations are seconds and timestamps use ISO 8601. The session table contains task numbers, timestamps, durations and counters. It excludes task titles, notes and window names. It resolves task names from the active board when displaying the report.
 
@@ -322,7 +345,7 @@ The `stats` method returns all-time totals for the active list and up to 200 rec
 
 The app manages PostgreSQL 16 under `~/Library/Application Support/Threadbar/pg16`. It commits board changes and history in a single transaction, keeps a recent event window in memory and stops its cluster on normal exit. It does not require a database server listening on TCP. Other services are separate. Data is stored without additional application-level encryption.
 
-The application directory has mode `0700` and the control socket has mode `0600`. Other permitted processes running as the same macOS user can contact it. Review which clients you authorize. `rules` excludes task content. `instructions` can include the current meeting roster. `week`, `state`, `context`, `summary` and `history` may contain private data. Copying places text on the clipboard. Check it before sharing.
+The application directory has mode `0700` and the control socket has mode `0600`. Other permitted processes running as the same macOS user can contact it. Review which clients you authorize. `rules` excludes task content. `instructions` can include the current meeting roster. `today`, `week`, `state`, `context`, `summary` and `history` may contain private data. Copying places text on the clipboard. Check it before sharing.
 
 ## Development
 

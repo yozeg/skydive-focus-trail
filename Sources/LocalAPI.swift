@@ -44,6 +44,8 @@ struct Reply: Encodable {
     var canRestoreClear: Bool?
     var stats: SessionReport?
     var week: Weekly?
+    var weekThrough: Int?
+    var cardCount: Int?
     var refreshing: Bool?
     var refreshError: String?
 }

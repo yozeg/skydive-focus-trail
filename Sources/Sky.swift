@@ -145,7 +145,7 @@ extension Driver {
 
     func copyContext(task id: Int? = nil) {
         guard ready, dialog == nil, !showCoverIfNeeded() else { return }
-        let value = board.handoff(task: id, weekly: store.week)
+        let value = board.handoff(task: id, weekly: store.week, journal: events)
         clipboard.clearContents()
         guard clipboard.setString(value, forType: .string) else {
             warning = tr("Couldn’t copy context.")

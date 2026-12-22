@@ -953,6 +953,9 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         case "settings":
             reply.appearance = appearance
             reply.styleCommand = appearance.command
+        case "today":
+            guard !board.isMeeting, !privacyCover else { throw Weekly.invalid }
+            reply.context = board.today(events)
         case "week", "week-import", "week-refresh":
             guard !board.isMeeting, !privacyCover else { throw Weekly.invalid }
             if req.method == "week-import" {
@@ -965,11 +968,14 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
                 try refreshWeek()
             }
             if req.method == "week" { reply.week = weekly }
+            reply.weekThrough = weekly?.through
+            reply.cardCount = weekly?.cards.count
             reply.refreshing = refreshingWeek
             reply.refreshError = weekError
         case "context":
+            guard !privacyCover else { throw Problem(tr("Your personal list is hidden while sharing.")) }
             if let id = req.id, !board.items.contains(where: { $0.id == id }) { throw Problem(tr("Task #{0} does not exist.", id)) }
-            reply.context = board.handoff(task: req.id, weekly: store.week)
+            reply.context = board.handoff(task: req.id, weekly: store.week, journal: events)
         case "status": break
         case "stats":
             reply.stats = try store.sessions(limit: min(200, max(0, req.limit ?? 30)))
@@ -996,7 +1002,11 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
             }
             guard !Command.requestsClear(req.text ?? "") else { throw Problem(tr("Clearing requires confirmation in the panel.")) }
             if req.text?.trimmed.lowercased() == "/stats" { reply.stats = try store.sessions(limit: 30); break }
-            if Command.requestsContext(req.text ?? "") { reply.context = board.handoff(weekly: store.week); break }
+            if Command.requestsContext(req.text ?? "") {
+                guard !privacyCover else { throw Problem(tr("Your personal list is hidden while sharing.")) }
+                reply.context = board.handoff(weekly: store.week, journal: events)
+                break
+            }
             if Command.requestsSummary(req.text ?? "") {
                 guard let recap = try board.recap(notes: store.meetingNotes()) else { throw Problem(tr("No active meeting.")) }
                 reply.summary = recap

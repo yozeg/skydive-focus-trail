@@ -13,7 +13,7 @@ Every action also has a [manual path](../README.md#manual-controls). The [local 
 3. In the desktop version examined for this project, use **ChatGPT → Settings → Integrations → Skydive → Custom instructions → Edit**. Append the marked block after existing instructions and save. If the editor is unavailable or the text will not fit, leave existing preferences intact and paste the rules in the current session instead. [Skydive guide](https://learn.chatgpt.com/docs/features/skydive)
 4. Reopen to verify the block appears once. Changing the language later does not edit ChatGPT preferences. Copy the block again to update it.
 
-The full-screen **? → All commands** reference can include meeting names. **Context** includes open work, recent notes and any personal weekly brief. Always check the destination before pasting. Keep standing instructions separate from data or messages.
+The full-screen **? → All commands** reference can include meeting names. **Context** includes open work, recent notes, today's activity and any personal weekly brief. Use **Weekly brief → Today** to copy just the recent timeline. Connected agents can [write a reviewed brief through MCP](Weekly.md#populate-the-brief-through-mcp). Always check the destination before pasting. Keep standing instructions separate from data or messages.
 
 ## Starting from recent work
 

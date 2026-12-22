@@ -186,6 +186,11 @@ struct WeeklyView: View {
                         do { try app.refreshWeek() } catch { app.weekError = error.localizedDescription }
                     }.disabled(app.refreshingWeek)
                 }
+                button("sun.max", tr("Today"), "today", 136) {
+                    let text = app.board.today(app.events)
+                    if text.isEmpty { app.guideMessage = tr("No activity today.") }
+                    else { app.copyWeekText(text) }
+                }.help(tr("Copy today's activity"))
                 button("globe", tr("Copy web request"), "web", 237) { app.copyWeekText(Instructions.weekRequest) }
                 button("doc.on.clipboard", tr("Context"), "context", 162, tint: .mintAccent) {
                     app.copyContext()

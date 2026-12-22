@@ -1,0 +1,23 @@
+#!/bin/bash
+# Only required when preparing a portable signed build. Use the local socket
+# client and system libraries so the hardened runtime needs no exceptions.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p .build
+root="$(mktemp -d "$PWD/.build/pq.XXXXXXXX")"
+cd "$root"
+version=16.16
+archive="postgresql-$version.tar.bz2"
+checksum=9d5cd8633043b75740d5d59749c6b7365e6aeb53c47098b1a5e80bb18f87881a
+curl --proto '=https' --proto-redir '=https' --retry 2 --max-time 180 -fsSL \
+    "https://ftp.postgresql.org/pub/source/v$version/$archive" -o "$archive"
+printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 -c - >&2
+tar -xjf "$archive"
+cd "postgresql-$version"
+export MACOSX_DEPLOYMENT_TARGET=26.0
+./configure --prefix="$root/prefix" --without-readline --without-zlib --without-icu --disable-nls > "$root/configure.log"
+make -j 4 -C src/interfaces/libpq > "$root/make.log"
+mkdir "$root/libpq"
+cp src/interfaces/libpq/libpq.a src/common/libpgcommon_shlib.a src/port/libpgport_shlib.a COPYRIGHT "$root/libpq/"
+printf '%s\n' "$root/libpq"

@@ -166,9 +166,34 @@ struct Weekly: Codable, Equatable {
 }
 
 extension Board {
-    func handoff(task id: Int? = nil, weekly: Weekly?) -> String {
+    // Derive a short personal timeline from the current list, on demand.
+    // Never include raw historical titles, window metadata or cancelled text.
+    func today(_ journal: [Entry], at now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard !isMeeting, !journal.isEmpty else { return "" }
+        let midnight = calendar.startOfDay(for: now)
+        let active = Dictionary(uniqueKeysWithValues: items.lazy.filter { $0.phase != .done }.map { ($0.id, $0.title) })
+        let allowed: Set<String> = ["Note", "New task", "In focus", "Switched tasks", "Lost focus",
+                                    "Break", "Waiting", "Pause", "Queued", "Deferred", "Ready"]
+        var cancelled = Set<UUID>()
+        var lines = [String]()
+        for entry in journal.reversed() {
+            if let batch = entry.cancels { cancelled.insert(batch); continue }
+            guard entry.time >= midnight, entry.time <= now, !cancelled.contains(entry.batch),
+                  let id = entry.item, let title = active[id], allowed.contains(entry.actionKey) else { continue }
+            let time = calendar.dateComponents([.hour, .minute], from: entry.time)
+            let clock = String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0)
+            let note = entry.actionKey == "Note" ? " · " + String(entry.displayDetail.oneLine.prefix(140)) : ""
+            lines.append("\(clock) · #\(id) \(title.oneLine.prefix(72)) · \(entry.displayAction)\(note)")
+            if lines.count == 8 { break }
+        }
+        guard !lines.isEmpty else { return "" }
+        return ([tr("Today · latest activity first")] + lines).joined(separator: "\n")
+    }
+
+    func handoff(task id: Int? = nil, weekly: Weekly?, journal: [Entry] = []) -> String {
         let live = skyContext(task: id)
-        guard id == nil, !isMeeting, let weekly else { return live }
-        return live + "\n\n" + weekly.context(self)
+        guard id == nil, !isMeeting else { return live }
+        let daily = today(journal)
+        return [live, daily, weekly?.context(self) ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 }

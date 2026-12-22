@@ -1,0 +1,66 @@
+#!/bin/bash
+# Local operation only. Never print an account name, pass a password or upload to GitHub.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p .build dist
+die() { printf '%s\n' "$*" >&2; exit 1; }
+mode=DeveloperID
+class='Developer ID Application:'
+timestamp=--timestamp
+case "$#" in
+    0) ;;
+    1) [[ "$1" == --development ]] || die "Use Tools/sign [--development | --notarize PROFILE]"
+       mode=Development; class='Apple Development:'; timestamp=--timestamp=none ;;
+    2) [[ "$1" == --notarize && -n "$2" ]] || die "Use Tools/sign --notarize PROFILE"
+       mode=Notarized ;;
+    *) die "Use Tools/sign [--development | --notarize PROFILE]" ;;
+esac
+identities="$(security find-identity -v -p codesigning | awk -v class="$class" 'index($0, "\"" class) && length($2)==40 {print $2}')"
+[[ -n "$identities" ]] || die "No valid $class identity with a private key in this keychain."
+identity="$identities"
+if [[ -n "${FOCUS_SIGN_ID:-}" ]]; then
+    grep -Fxiq -- "$FOCUS_SIGN_ID" <<< "$identities" || die "FOCUS_SIGN_ID does not identify a valid certificate of the required type."
+    identity="$FOCUS_SIGN_ID"
+fi
+[[ "$identity" =~ ^[a-fA-F0-9]{40}$ ]] || die "Select one certificate by its 40-character fingerprint in FOCUS_SIGN_ID."
+if [[ -z "${FOCUS_LIBPQ:-}" ]]; then FOCUS_LIBPQ="$(Tools/prepare-libpq)"; fi
+export FOCUS_LIBPQ
+Tools/build
+stage="$(mktemp -d "$PWD/.build/sign.XXXXXXXX")"
+app="$stage/Threadbar.app"
+ditto dist/Threadbar.app "$app"
+test -s "$app/Contents/Resources/PostgreSQL-LICENSE"
+# Keep library validation enabled. No Homebrew dylib may be loaded into a signed process.
+links="$(otool -L "$app/Contents/MacOS/Threadbar" | awk 'NR>1 { print $1 }')"
+if grep -Evq '^(/usr/lib/|/System/Library/)' <<< "$links"; then
+    die "Unexpected dynamic dependency in signed app."
+fi
+codesign --force --options runtime "$timestamp" --sign "$identity" "$app"
+codesign --verify --deep --strict "$app"
+details="$(codesign -dvvv "$app" 2>&1)"
+grep -Fq "Authority=$class" <<< "$details" || die "Unexpected signing identity."
+grep -q 'flags=.*runtime' <<< "$details" || die "Hardened runtime is missing."
+if [[ "$mode" != Development ]]; then
+    grep -q '^Timestamp=' <<< "$details" || die "Missing secure timestamp."
+fi
+if [[ "$mode" == Notarized ]]; then
+    ditto -c -k --keepParent "$app" "$stage/submission.zip"
+    xcrun notarytool submit "$stage/submission.zip" --keychain-profile "$2" --wait --output-format json > "$stage/response.json"
+    [[ "$(plutil -extract status raw "$stage/response.json")" == Accepted ]] || die "Notarization was not accepted. See $stage/response.json"
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+    spctl --assess --type execute "$app"
+fi
+version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+name="Focus-Trail-for-SkyDive-$version-macOS-$(uname -m)-$mode.zip"
+ditto -c -k --keepParent "$app" "$stage/$name"
+ditto -x -k "$stage/$name" "$stage/check"
+codesign --verify --deep --strict "$stage/check/Threadbar.app"
+if [[ "$mode" == Notarized ]]; then
+    xcrun stapler validate "$stage/check/Threadbar.app"
+    spctl --assess --type execute "$stage/check/Threadbar.app"
+fi
+mv "$stage/$name" "dist/$name"
+(cd dist && shasum -a 256 "$name" | tee "$name.sha256" && shasum -a 256 -c "$name.sha256")
+echo "$mode signature and hardened runtime verified on the extracted app."

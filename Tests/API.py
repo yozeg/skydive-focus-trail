@@ -120,7 +120,11 @@ def rpc(method, **params):
 
 
 assert rpc('initialize', protocolVersion='2025-06-18')['protocolVersion'] == '2025-06-18'
-assert len(rpc('tools/list')['tools']) == 10
+tools = {t['name']: t for t in rpc('tools/list')['tools']}
+assert len(tools) == 14
+assert tools['threadbar_week_import']['annotations']['destructiveHint']
+assert not tools['threadbar_week_refresh']['annotations']['readOnlyHint']
+assert all(tools[key]['annotations']['readOnlyHint'] for key in ['threadbar_today', 'threadbar_week'])
 for method in ('rules', 'settings'):
     data = rpc('tools/call', name='threadbar_' + method, arguments={})
     field = 'instructions' if method == 'rules' else 'styleCommand'
@@ -143,8 +147,30 @@ stamp = int(time.time())
 brief = dict(through=stamp, coverage="4 sources", cards=[
     dict(id="weekly", title="A weekly candidate", summary="Private history only", next="/done 1",
          status="next", at=stamp, refs=["Synthetic test"])])
+def call_tool(name, arguments=None):
+    result = rpc('tools/call', name='threadbar_' + name, arguments=arguments or {})
+    payload = json.loads(result['content'][0]['text'])
+    assert result['isError'] != payload['ok']
+    return payload
+
+
+assert "From MCP" in call_tool('today')['context']
+assert call_tool('today')['context'] == tb.request('today')['context']
+assert "From MCP" not in call_tool('context', {'id': 3})['context']
 for _ in range(2):
-    assert tb.request("week-import", text=json.dumps(brief))["ok"]
+    result = call_tool('week_import', brief)
+    assert result['ok'] and result['weekThrough'] == stamp and result['cardCount'] == 1
+assert call_tool('week')['week']['cards'] == brief['cards']
+assert not call_tool('week_refresh')['ok']
+for bad in [dict(brief, cards=[]), dict(brief, through=stamp-10),
+            dict(brief, cards=brief['cards'] * 2),
+            dict(brief, cards=[dict(brief['cards'][0], task=3)]),
+            dict(brief, cards=[dict(brief['cards'][0], sourcePath="/tmp/ignored")]),
+            dict(brief, coverage='x'*48001)]:
+    assert not call_tool('week_import', bad)['ok']
+assert call_tool('week')['week']['cards'] == brief['cards']
+assert tb.request("week-import", text=json.dumps(brief))["ok"]
+print("✓ MCP day, weekly read and import, stale data, duplicate IDs, source restrictions, refresh isolation")
 assert not tb.request("week-import", text="null")["ok"]
 assert not tb.request("week-refresh")["ok"]  # QA must never touch real profiles
 assert tb.request("week")["week"]["cards"] == brief["cards"]
@@ -155,6 +181,9 @@ assert "Private history only" not in tb.request("rules")["instructions"]
 print("✓ weekly import, no replay, personal handoff, no QA profile access")
 assert run('/meet Alex Sam')['members'] == ['Alex', 'Sam']
 assert not run('/meet John Mike')['ok']
+for name in ['week', 'today', 'week_refresh', 'week_import']:
+    blocked = call_tool(name, brief if name == 'week_import' else {})
+    assert not blocked['ok'] and 'Private history only' not in json.dumps(blocked)
 assert not tb.request("week")["ok"] and not tb.request("week-import", text=json.dumps(brief))["ok"]
 assert "Private history only" not in tb.request("context")["context"]
 assert not tb.request('state')['items'] and not tb.request('history')['events']

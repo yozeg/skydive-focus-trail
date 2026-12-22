@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 mkdir -p .build
 probe="$(mktemp -d "$PWD/.build/verify.XXXXXXXX")"
 mkdir "$probe/docs"
-for script in Tools/{build,build-trial,check-ui,install,package,swift-build,verify-release}; do
+for script in Tools/{build,build-trial,check-ui,install,package,prepare-libpq,sign,swift-build,verify-release}; do
     bash -n "$script"
 done
 plutil -lint Resources/Info.plist Resources/*.lproj/InfoPlist.strings
@@ -47,7 +47,12 @@ diff -rq Resources/Languages "$staged/Contents/Resources/Languages"
 /usr/bin/python3 -B - "$staged/Contents/Resources/threadbarctl" "$version" <<'PY'
 import json, subprocess, sys
 payload = dict(jsonrpc='2.0', id=1, method='initialize', params={})
-reply = subprocess.check_output([sys.argv[1], "--mcp"], input=json.dumps(payload)+"\n", text=True, timeout=10)
-assert json.loads(reply)["result"]["serverInfo"]["version"] == sys.argv[2]
+listing = dict(jsonrpc='2.0', id=2, method='tools/list', params={})
+stream = "".join(json.dumps(item) + "\n" for item in (payload, listing))
+reply = subprocess.check_output([sys.argv[1], "--mcp"], input=stream, text=True, timeout=10)
+init, tools = (json.loads(line)["result"] for line in reply.splitlines())
+assert init["serverInfo"]["version"] == sys.argv[2]
+names = {item["name"] for item in tools["tools"]}
+assert len(names) == 14 and {"threadbar_today", "threadbar_week", "threadbar_week_import", "threadbar_week_refresh"} <= names
 PY
 echo "Verified $name including an isolated staged install."

@@ -231,6 +231,11 @@ extension Driver {
             }, { [self] in
                 guard showingWeek && guidePanel?.frame == GuideWindow.display?.frame else { throw Problem("weekly layout") }
                 try snapshot("weekly")
+                try press("week.today")
+                let timeline = board.today(events)
+                guard timeline.isEmpty ? guideMessage == tr("No activity today.") : clipboard.string(forType:.string) == timeline else {
+                    throw Problem("weekly today action")
+                }
                 try press("week.context")
                 guard clipboard.string(forType:.string)?.contains("The launch script") == true else { throw Problem("weekly context") }
                 try press("week.refs.demo")
@@ -815,7 +820,10 @@ extension Driver {
             },
             { [self] in
                 try press("guide.context")
-                guard guideContextDone, clipboard.string(forType: .string) == board.skyContext() else { throw Problem("guide context") }
+                let handoff = board.handoff(weekly: store.week, journal: events)
+                guard guideContextDone, clipboard.string(forType: .string) == handoff,
+                      handoff.hasPrefix(board.skyContext()), !board.today(events).isEmpty,
+                      handoff.contains(board.today(events)) else { throw Problem("guide context with today") }
                 try press("instructions")
                 guard !guideContextDone, instructions.contains("/context"), instructions.contains("Shift+Enter"),
                       instructions.contains("/sky off"), instructions.contains("/defer"), clipboard.string(forType: .string) == instructions else {
