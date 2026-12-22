@@ -8,7 +8,7 @@ Designed for people who switch context often, including people with ADHD. SkyDiv
 
 [Set up SkyDive](docs/Skydive-Setup.txt) · [See a return](#pick-up-where-you-left-off) · [Today and this week](#start-with-your-week) · [Review sessions](#session-history) · [Commands](#commands) · [Install](#install) · [Manual controls](#manual-controls)
 
-[Release checklist](docs/Release-checklist.md) · [Performance results](docs/Performance.md) · [macOS checks](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml)
+[Agent skill](#agent-skill) · [MCP bundle](#mcp-bundle) · [Release checklist](docs/Release-checklist.md) · [Performance results](docs/Performance.md) · [macOS checks](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml)
 
 ## Pick up where you left off
 
@@ -291,6 +291,26 @@ Use the same commands in quick input, Sky, the settings field or the local `run`
 | `;notes` | `show` or `hide` |
 | `;hints` | `on` or `off` |
 | `;reset` | Restore the default look. Keep the language and all task data. |
+
+## Agent skill
+
+Ask your agent “Where did I leave off?” It can show the interrupted task, the next step you recorded and what took its place. Ask “Take me back” to switch. The [Focus Trail skill](skills/focus-trail/SKILL.md) teaches compatible agents how to read the board and record switches through MCP or the local CLI.
+
+First [install and run the app](#install). From the workspace where you want the skill, use the [skills CLI](https://skills.sh/docs/cli).
+
+```sh
+npx skills add yozeg/skydive-focus-trail --skill focus-trail
+```
+
+This adds the operating instructions to the agents you choose. The Mac app and the connection to it are separate. SkyDive can also use the [on-screen controls](docs/Skydive-Setup.txt).
+
+## MCP bundle
+
+For a local client that accepts Python MCP bundles, download **skydive-focus-trail.mcpb** from the [1.9.0 release](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.9.0). Check the SHA-256 against [server.json](server.json) before opening the file in your client. Choose either the bundle or the manual stdio setup below.
+
+The bundle contains the [Python bridge](Tools/threadbar), its manifest, an icon and the MIT license. It requires `/usr/bin/python3` and the running Focus Trail 1.9.0 app on the same Mac. It uses the app’s local socket. Only enable it in a trusted client. Tools can read personal notes, change tasks and replace a weekly review. Your client may forward tool results to its model provider.
+
+To reproduce the bundle and compare its digest with the checked-in manifest, run `Tools/package-mcp` from the matching checkout. The [MCP Registry metadata](server.json) uses `io.github.yozeg/skydive-focus-trail`.
 
 ## Local API and MCP
 

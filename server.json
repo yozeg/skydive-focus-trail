@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.yozeg/skydive-focus-trail",
+  "title": "Focus Trail for SkyDive",
+  "description": "Save next steps, switch tasks and resume interrupted work. Requires Focus Trail running on macOS.",
+  "version": "1.9.0",
+  "repository": {
+    "url": "https://github.com/yozeg/skydive-focus-trail",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/yozeg/skydive-focus-trail",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/yozeg/skydive-focus-trail/v1.9.0/docs/Focus-Trail.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "256x256"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/yozeg/skydive-focus-trail/releases/download/v1.9.0/skydive-focus-trail.mcpb",
+      "fileSha256": "15b152a22400190557e943a6a93d163a51962670403707453977f65d803906b2",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ for script in Tools/{build,build-trial,check-ui,install,package,prepare-libpq,si
 done
 plutil -lint Resources/Info.plist Resources/*.lproj/InfoPlist.strings
 Tools/check-languages
+Tools/package-mcp
 /usr/bin/python3 -B Tests/WeeklySources.py
 /usr/bin/python3 -B Tools/threadbar --help >/dev/null
 Tools/swift-build Tools/Export.swift -o "$probe/export"

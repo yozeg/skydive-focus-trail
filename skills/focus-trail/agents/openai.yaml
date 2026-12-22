@@ -1,0 +1,3 @@
+interface:
+  display_name: "Focus Trail for SkyDive"
+  short_description: "Track task switches and resume interrupted work on Mac"

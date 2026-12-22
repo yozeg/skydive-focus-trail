@@ -56,4 +56,11 @@ Use this sequence for the initial release. For later versions, preserve public h
 - [ ] **Intel hardware**. Run the full build and UI checks on an Intel Mac before claiming tested support. Local release checks used Apple Silicon.
 - [ ] **Downloadable application**. Before distributing a ready-to-open app, check Developer ID signing, notarization and first launch on a clean Mac. Keep the Homebrew dependency visible and validate a real upgrade using disposable data.
 
+## Publish the optional MCP bridge
+
+1. Keep the app, bridge and release versions in sync. Run `Tools/package-mcp --update` when preparing a new version. Review the digest, release URL and [manifest](../server.json). Run `Tools/verify-release` on a clean checkout.
+2. Attach only `dist/skydive-focus-trail.mcpb` to the matching GitHub release alongside its source. Clearly state the local app and Python requirements. Keep development builds private.
+3. Verify the public download against the recorded SHA-256. On the upstream repository, dispatch **Publish MCP bridge** manually from `main`. The workflow checks the downloaded bytes and authenticates to the registry with GitHub OIDC.
+4. Check the version and digest in the [public registry response](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.yozeg%2Fskydive-focus-trail/versions/latest). Use a new version for changes to a published bundle.
+
 For a failed upgrade, save drafts, quit the app and restore the previously saved bundle only after checking its identity. Preserve the data directory. Report the version, macOS version, architecture and reproduction steps using invented tasks.
