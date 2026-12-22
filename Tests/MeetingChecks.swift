@@ -77,7 +77,7 @@ extension Driver {
                 try snapshot("meeting-guide")
                 guard instructions.contains("/by Sam"), instructions.contains("/to Sam"), !instructions.contains("Private draft") else { throw Problem("team instructions") }
                 let rows = controls().keys.filter { $0.hasPrefix("guide.command.") }
-                guard rows.count == 37 && rows.contains("guide.command./stats") && rows.contains("guide.command./assign 3 Sam") else { throw Problem("meeting guide rows") }
+                guard rows.count == 38 && rows.contains("guide.command.Codex") && rows.contains("guide.command./stats") && rows.contains("guide.command./assign 3 Sam") else { throw Problem("meeting guide rows") }
                 try press("instructions")
                 guard clipboard.string(forType: .string) == instructions, clipboard.name != NSPasteboard.general.name else { throw Problem("QA instructions pasteboard") }
                 try press("guide.close")

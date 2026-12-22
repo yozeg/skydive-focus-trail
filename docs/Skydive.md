@@ -1,6 +1,6 @@
 # Using Focus Trail with Skydive
 
-[One-time setup prompt](Skydive-Setup.txt) · [Seven rules](Skydive-rules.txt) · [Complete command reference](Skydive.txt) · [Meeting script](Skydive-Meeting.txt)
+[One-time setup prompt](Skydive-Setup.txt) · [Codex coordinator](Codex.md) · [Eight rules](Skydive-rules.txt) · [Complete command reference](Skydive.txt) · [Meeting script](Skydive-Meeting.txt)
 
 Focus Trail is designed specifically for **Skydive**, the agent in ChatGPT. The intended workflow is conversational. Skydive records switches and notes in **Sky**, Focus Trail’s dedicated editor, then checks the visible receipt. When a task slips out of focus, the strip and return card help Skydive [bring it back with its last note](../README.md#pick-up-where-you-left-off).
 

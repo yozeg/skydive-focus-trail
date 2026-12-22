@@ -8,7 +8,7 @@ Designed for people who switch context often, including people with ADHD. SkyDiv
 
 [Set up SkyDive](docs/Skydive-Setup.txt) · [See a return](#pick-up-where-you-left-off) · [Today and this week](#start-with-your-week) · [Review sessions](#session-history) · [Commands](#commands) · [Install](#install) · [Manual controls](#manual-controls)
 
-[Agent skill](#agent-skill) · [MCP bundle](#mcp-bundle) · [Release checklist](docs/Release-checklist.md) · [Performance results](docs/Performance.md) · [macOS checks](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml)
+[Codex coordinator](docs/Codex.md) · [Agent skill](#agent-skill) · [MCP bundle](#mcp-bundle) · [Release checklist](docs/Release-checklist.md) · [Performance results](docs/Performance.md) · [macOS checks](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml)
 
 ## Pick up where you left off
 
@@ -40,7 +40,7 @@ Even when the panel is collapsed, Skydive can read **↩ #1** beside the current
 
 ### How Skydive records a switch
 
-The [seven operating rules](docs/Skydive-rules.txt) tell Skydive to check the strip at the start of work and after breaks, then record each change of topic. Focus Trail starts the return timer as soon as it receives the switch. It doesn’t listen to conversations or infer changes from speech on its own.
+The [eight operating rules](docs/Skydive-rules.txt) tell Skydive to check the strip at the start of work and after breaks, then record each change of topic. Focus Trail starts the return timer as soon as it receives the switch. It doesn’t listen to conversations or infer changes from speech on its own.
 
 | What you say | What Skydive does | What happens |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ Click the **bar chart** on the panel or compact strip, or type `/stats`. Pick a 
 
 For a Skydive-led installation, start with the [setup prompt](docs/Skydive-Setup.txt). It covers installation, copying the rules and checking that your existing ChatGPT instructions are preserved.
 
-Focus Trail 1.9.0 runs locally on **macOS 26 or later**. The development build was checked on Apple Silicon. Use Xcode with a current macOS SDK, Homebrew PostgreSQL 16, and Python 3 for the CLI, MCP and checks. The app starts a separate PostgreSQL cluster on a private Unix socket. You do not need to start a Homebrew service.
+Focus Trail 1.10.0 runs locally on **macOS 26 or later**. The development build was checked on Apple Silicon. Use Xcode with a current macOS SDK, Homebrew PostgreSQL 16, and Python 3 for the CLI, MCP and checks. The app starts a separate PostgreSQL cluster on a private Unix socket. You do not need to start a Homebrew service.
 
 To **build from source**, review the [installer](Tools/install) and open Terminal. Skip the first two commands if you are already in a clean checkout. For a versioned checkout, see the [releases](https://github.com/yozeg/skydive-focus-trail/releases) and follow the README for your tag.
 
@@ -129,7 +129,7 @@ Tools/install
 
 To start with the Sky editor selected, pass `--start-sky` to `Tools/install` or `Install.command`. Add `--start-hidden` for a background launch or `--start-expanded` for an open panel. These flags apply to that launch only.
 
-**From a local package**, verify the matching `.zip.sha256` file with `shasum -a 256 -c Focus-Trail-for-SkyDive-1.9.0-macOS-arm64.zip.sha256`, extract the ZIP and run `Install.command`. To create a ZIP on your own Mac run `Tools/package` from the project root. The default build is ad hoc signed and architecture-specific. It has no Apple notarization. See [Signing a build](docs/Signing.md) for separate development and Developer ID builds. If macOS blocks a downloaded build, build from trusted source on your Mac.
+**From a local package**, verify the matching `.zip.sha256` file with `shasum -a 256 -c Focus-Trail-for-SkyDive-1.10.0-macOS-arm64.zip.sha256`, extract the ZIP and run `Install.command`. To create a ZIP on your own Mac run `Tools/package` from the project root. The default build is ad hoc signed and architecture-specific. It has no Apple notarization. See [Signing a build](docs/Signing.md) for separate development and Developer ID builds. If macOS blocks a downloaded build, build from trusted source on your Mac.
 
 Both paths install in `~/Applications/Threadbar.app`. Save drafts and quit any running copy before upgrading. The installer checks the application identity, keeps the previous bundle in a local staging folder during replacement and leaves the database alone. The menu bar icon toggles the panel. Right-click the icon to open **Appearance**, get help, move the panel or quit.
 
@@ -148,7 +148,7 @@ Look for the menu bar icon. Press **Ctrl+Shift+Space** for quick input or **Ctrl
 If Focus Trail is already installed, you can add its operating rules to Skydive in a few steps.
 
 1. Open **Focus Trail → sliders icon → Appearance** or type `;settings` in quick input.
-2. In **Set up Skydive**, press **Copy Skydive instructions**. This copies seven reusable rules in the selected language. The block excludes tasks, participants, notes and drafts.
+2. In **Set up Skydive**, press **Copy Skydive instructions**. This copies eight reusable rules in the selected language. The block excludes tasks, participants, notes and drafts.
 3. In the ChatGPT desktop app, go to **Settings → Integrations → Skydive → Custom instructions → Edit** if available. Append the block after your existing text. Update a previous `[Threadbar]` block in place to avoid duplicates. Save and reopen to verify.
 4. Ask Skydive to read the current focus, return trail and **Weekly brief** before work. It can suggest one next step and update Focus Trail on topic changes. For a one-off session, paste the [rules](docs/Skydive-rules.txt) directly into that session.
 
@@ -292,6 +292,16 @@ Use the same commands in quick input, Sky, the settings field or the local `run`
 | `;hints` | `on` or `off` |
 | `;reset` | Restore the default look. Keep the language and all task data. |
 
+## Codex coordinator
+
+From the panel or compact strip, press **Codex**. Send one JSON line to a local Codex app-server connected to your signed-in account. With an eligible GPT-6.2 Sol account the coordinator uses Ultrafast. The default sends just your question. Include the current focus explicitly or opt into up to two parallel workers. Replies stay available by ID. The lightning button previews proposed edits in Sky.
+
+```json
+{"id":"a1","q":"What is the next check?","ctx":"focus"}
+```
+
+[Setup, privacy, protocol and limits](docs/Codex.md) · [Example response](docs/Codex.png)
+
 ## Agent skill
 
 Ask your agent “Where did I leave off?” It can show the interrupted task, the next step you recorded and what took its place. Ask “Take me back” to switch. The [Focus Trail skill](skills/focus-trail/SKILL.md) teaches compatible agents how to read the board and record switches through MCP or the local CLI.
@@ -306,11 +316,9 @@ This adds the operating instructions to the agents you choose. The Mac app and t
 
 ## MCP bundle
 
-For a local client that accepts Python MCP bundles, download **skydive-focus-trail.mcpb** from the [1.9.0 release](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.9.0). Check the SHA-256 against [server.json](server.json) before opening the file in your client. Choose either the bundle or the manual stdio setup below.
+Use the installed CLI or `Tools/threadbar --mcp` for all 18 tools in 1.10.0. To build the Python bundle locally run `Tools/package-mcp`. It writes `dist/skydive-focus-trail.mcpb` and checks its digest against [server.json](server.json). The [1.9.0 release](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.9.0) has 14 tools and predates the Codex coordinator. Verify the version in the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=skydive-focus-trail) before installing.
 
-The bundle contains the [Python bridge](Tools/threadbar), its manifest, an icon and the MIT license. It requires `/usr/bin/python3` and the running Focus Trail 1.9.0 app on the same Mac. It uses the app’s local socket. Only enable it in a trusted client. Tools can read personal notes, change tasks and replace a weekly review. Your client may forward tool results to its model provider.
-
-To reproduce the bundle and compare its digest with the checked-in manifest, run `Tools/package-mcp` from the matching checkout. The [official MCP Registry entry](https://registry.modelcontextprotocol.io/?q=skydive-focus-trail) matches [server.json](server.json) and uses `io.github.yozeg/skydive-focus-trail`.
+The bundle contains the [Python bridge](Tools/threadbar), its manifest, an icon and the MIT license. It requires `/usr/bin/python3` and a matching running app on the same Mac. Enable it only in a trusted client. Tools can read notes, change tasks, replace a weekly review and ask Codex while the chat is open. Your client may forward results to its model provider.
 
 ## Local API and MCP
 
@@ -355,6 +363,7 @@ A compatible agent can make one read at startup and write only when something ch
 | Update the brief | `threadbar_week_import` | Replace the entire reviewed set with a validated object. Read first and retain still-relevant cards. |
 | Check local sources | `threadbar_week_refresh` | Request an asynchronous check of configured sources. Poll `threadbar_week` until `refreshing` is false. |
 | Inspect the list | `threadbar_state`, `threadbar_history`, `threadbar_stats`, `threadbar_summary` | Read current tasks, events, durations or the meeting recap |
+| Coordinate | `threadbar_codex_send`, `threadbar_codex_read`, `threadbar_codex_ack`, `threadbar_codex_cancel` | Use the open [Codex chat](docs/Codex.md) by packet ID |
 | Learn the controls | `threadbar_instructions`, `threadbar_rules`, `threadbar_settings` | Read the guide, reusable rules or appearance |
 
 See [MCP requests and privacy boundaries](docs/Weekly.md#populate-the-brief-through-mcp) for a complete example. The 1.8.1 MCP bridge exposed task updates and the combined handoff. The four dedicated day and week tools require the 1.9.0 app and client.

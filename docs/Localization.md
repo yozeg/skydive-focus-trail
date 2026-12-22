@@ -6,7 +6,7 @@ English strings in the Swift source serve as keys. [Localization.swift](../Sourc
 
 Use `tr("Focus #{0} · {1}", id, title)`. Numbered placeholders can move. Only the template is formatted, so a task titled `Example {0}` remains intact. Keep leading spaces, separators, newlines, key combinations, command prefixes and argument numbers. Avoid translating command names, identifiers, task text or participant names.
 
-[Instructions.swift](../Sources/Instructions.swift) builds the portable seven-rule block and command reference. The running application substitutes available shortcuts and, for the full reference only, meeting names. [Export.swift](../Tools/Export.swift) writes English documents with example names.
+[Instructions.swift](../Sources/Instructions.swift) builds the portable eight-rule block and command reference. The running application substitutes available shortcuts and, for the full reference only, meeting names. [Export.swift](../Tools/Export.swift) writes English documents with example names.
 
 New history entries use stable English actions and structured metadata. Display strings reflect the selected language. [Russian.swift](../Sources/Russian.swift) supports earlier input aliases, inflected roster names and known historical formats. Original records remain unchanged. Avoid removing a historical alias or modifying stored action keys to change a display label.
 

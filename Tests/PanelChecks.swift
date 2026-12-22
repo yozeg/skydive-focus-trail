@@ -16,7 +16,7 @@ private extension NSTextView {
 }
 
 extension Driver {
-    var testedWindow: NSWindow { if let guidePanel { return guidePanel }; return panel }
+    var testedWindow: NSWindow { if let codexWindow { return codexWindow }; if let guidePanel { return guidePanel }; return panel }
 
     func snapshot(_ name: String, around input: NSView? = nil) throws {
         guard let view = testedWindow.contentView else { throw Problem("missing content") }
@@ -258,6 +258,50 @@ extension Driver {
         ]
     }
 
+    func codexSteps() -> [() throws -> Void] {
+        [
+            { [self] in
+                guard isTesting, board.current?.id == 1 else { throw Problem("Missing QA task") }
+                try snapshot("codex-panel")
+                try press("codex")
+            },
+            { [self] in
+                guard codex.connection == "ready", let field = codexEditor, field.window == codexWindow else {
+                    throw Problem("Codex input or isolated QA helper offline " + codex.status)
+                }
+                field.stringValue = #"{"id":"q1","q":"Where did I leave off?","ctx":"focus"}"#
+                guard field.sendAction(field.action, to: field.target) else { throw Problem("Input action failed") }
+            },
+            { [self] in
+                guard let frame = codex.selected, frame.state == "done", frame.a?.contains("Resume") == true,
+                      board.current?.id == 1, codex.draft.isEmpty else { throw Problem("Codex reply " + codex.status) }
+                try snapshot("codex-chat")
+                try press("codex.copy")
+                guard clipboard.string(forType: .string) == frame.json else { throw Problem("Copy mismatch") }
+                try press("codex.ack")
+                guard codex.selected?.ack == true else { throw Problem("No ACK") }
+                try press("codex.stage")
+                guard skyDraft == "#1", board.current?.id == 1, revision == frame.rev else { throw Problem("Stage must only preview") }
+                skyDraftChanged("unsaved")
+                codex.stage()
+                guard skyDraft == "unsaved", codex.issue == "draft" else { throw Problem("Draft was overwritten") }
+                skyDraftChanged("")
+                exitSky()
+                try press("codex.close")
+                guard !codex.open, codex.count == 0 else { throw Problem("Retained private chat") }
+                shrink()
+            },
+            { [self] in
+                try snapshot("codex-strip")
+                try press("codex")
+            },
+            { [self] in
+                guard codex.connection == "ready", codex.count == 0 else { throw Problem("Reopen failed") }
+                print("✓ Codex AX panel, editor, strip, copy, ACK and session teardown")
+            }
+        ]
+    }
+
     func runChecks() {
         key.run = { [weak self] in self?.quickInput() }
         key.sky = { [weak self] in self?.toggleSky() }
@@ -399,9 +443,9 @@ extension Driver {
                     guard keys[key] != nil else { throw Problem("missing guide control \(key)") }
                 }
                 try press("rules")
-                guard guideRulesDone, clipboard.string(forType: .string) == skyRules, skyRules.contains("7."), skyRules.contains("Cmd+Enter") else { throw Problem("short rules") }
+                guard guideRulesDone, clipboard.string(forType: .string) == skyRules, skyRules.contains("8."), skyRules.contains("Codex"), skyRules.contains("Cmd+Enter") else { throw Problem("short rules") }
                 let commands = keys.keys.filter { $0.hasPrefix("guide.command.") }
-                guard commands.count == 37, keys["guide.command.#3 text"] != nil,
+                guard commands.count == 38, keys["guide.command.Codex"] != nil, keys["guide.command.#3 text"] != nil,
                       keys["guide.command./wait 3 >7"] != nil else { throw Problem("AX command labels missing: \(commands.count)") }
                 for command in commands {
                     guard let label = keys[command] as? NSTextField,
@@ -412,7 +456,7 @@ extension Driver {
                       handoff.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == NSColor(CommandInk.wait.color),
                       handoff.attributedStringValue.attribute(.foregroundColor, at: 8, effectiveRange: nil) as? NSColor == NSColor(CommandInk.focus.color)
                 else { throw Problem("Guide handoff colors") }
-                print("✓ 37 accessible command examples including focus with a note and handoff")
+                print("✓ 38 accessible command examples including focus with a note and handoff")
                 // Simulate the available content area at a lower display resolution.
                 let preview = NSHostingView(rootView: Guide(app: self))
                 preview.sizingOptions = []
@@ -584,8 +628,31 @@ extension Driver {
         ]
         let steps: [() throws -> Void]
         let sessions = CommandLine.arguments.contains("--session-demo")
-        let demo = sessions || CommandLine.arguments.contains("--return-demo")
-        if CommandLine.arguments.contains("--week-demo") {
+        let live = CommandLine.arguments.contains("--codex-live")
+        let demo = live || sessions || CommandLine.arguments.contains("--return-demo")
+        let testingCodex = CommandLine.arguments.contains("--codex")
+        if live {
+            steps = [
+                { [self] in
+                    guard isTesting, board.current?.title == "Design · Task panel" else { throw Problem("Expected QA board") }
+                    try press("codex")
+                },
+                { [self] in
+                    guard let field = codexEditor else { throw Problem("Missing input") }
+                    field.stringValue = #"{"id":"q1","q":"Propose a /plan command for the next check on task 1. Answer briefly in English.","ctx":"focus"}"#
+                    guard field.sendAction(field.action, to:field.target) else { throw Problem("Submit") }
+                },
+                { [self] in
+                    guard let frame = codex.shown, frame.state == "done", frame.a != nil, frame.rev == revision else {
+                        throw Problem("Codex failed " + (codex.shown?.error ?? codex.status))
+                    }
+                    try snapshot("codex-live")
+                    print("✓ App → Codex → app ·",frame.ms ?? -1,"ms, no board changes")
+                }
+            ]
+        } else if testingCodex {
+            steps = codexSteps()
+        } else if CommandLine.arguments.contains("--week-demo") {
             steps = weekSteps()
         } else if sessions {
             steps = sessionSteps()
@@ -600,14 +667,18 @@ extension Driver {
             steps = (CommandLine.arguments.contains("--meetings-only") ? [] : singleSteps) + meetingSteps() + skySteps()
         }
         func finish(_ status: Int32) -> Never {
+            closeCodex()
             server.stop()
             store.stop()
             try? FileManager.default.removeItem(at: Driver.qaFolder)
             exit(status)
         }
+        let liveStart = Date()
         func next(_ step: Int) {
             DispatchQueue.main.asyncAfter(deadline: .now()+0.55) {
                 do {
+                    if live, step == 2, self.codex.shown?.terminal != true, self.codex.issue == nil,
+                       Date().timeIntervalSince(liveStart) < 70 { next(step); return }
                     if step < steps.count {
                         try steps[step]()
                         next(step+1)
@@ -616,7 +687,7 @@ extension Driver {
                     } else {
                         let test = Process()
                         test.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-                        test.arguments = ["Tests/API.py", Driver.qaFolder.path]
+                        test.arguments = [testingCodex ? "Tests/CodexAPI.py" : "Tests/API.py", Driver.qaFolder.path]
                         test.terminationHandler = { proc in
                             DispatchQueue.main.async {
                                 print(proc.terminationStatus == 0 ? "PASS" : "FAILED API")

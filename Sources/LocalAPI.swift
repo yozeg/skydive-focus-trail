@@ -10,6 +10,7 @@ struct Request: Decodable {
 
 struct Reply: Encodable {
     var ok = true
+    var codex: CodexFrame?
     var error: String?
     var current: Int?
     var delay: Int?

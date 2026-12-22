@@ -119,6 +119,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
 
     func showCoverIfNeeded() -> Bool {
         guard !board.isMeeting, privacyCover || Date() < protectUntil else { return false }
+        closeCodex()
         privacyCover = true
         compact = false
         layout()
@@ -158,6 +159,9 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     let isTesting = false
     var clipboard: NSPasteboard { .general }
     #endif
+    let codex = CodexSession()
+    var codexWindow: CodexWindow?
+    weak var codexEditor: NSTextField?
     let key = HotKey()
     let tracker = WindowTracker()
     private var status: NSStatusItem!
@@ -284,6 +288,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         terminating = true
+        closeCodex()
         timer?.invalidate()
         server.stop()
         if busy { return .terminateLater }
@@ -300,6 +305,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         if NSApp.currentEvent?.type == .rightMouseUp, let button = status.button {
             let menu = NSMenu()
             for (text, action) in [(tr("Capture a thought"), #selector(quickInput)),
+                                   ("Codex · Ultrafast", #selector(openCodex)),
                                    (board.isMeeting ? tr("Meeting recap") : tr("Meeting"), #selector(meetingHub)),
                                    (tr("Weekly brief"), #selector(openWeek)),
                                    (tr("Sessions"), #selector(openSessions)),
@@ -360,7 +366,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         if !programmaticMove && panel != nil { layout() }
     }
     func show() { guard !showCoverIfNeeded() else { return }; closeGuide(restore: false); if compact { compact = false }; layout(); panel.orderFrontRegardless() }
-    func hide() { closeGuide(restore: false); dialog = nil; leaveInput(keepVisible: false); panel.orderOut(nil) }
+    func hide() { closeCodex(); closeGuide(restore: false); dialog = nil; leaveInput(keepVisible: false); panel.orderOut(nil) }
     func shrink() { leaveInput(); compact.toggle(); layout() }
     func navigate(_ view: Page) {
         if page == .meeting && view != .meeting {
@@ -540,6 +546,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         guard dialog == .clear, ready, canClear else { return }
         do {
             try store.clearBoard()
+            closeCodex()
             retries = RetryWindow()
             repeated = nil
             lastReceipt = ""
@@ -905,6 +912,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     }
 
     func publish() {
+        if board.meetingID != store.saved.board.meetingID { closeCodex() }
         if board.current?.id != store.saved.board.current?.id { suggestion = nil }
         board = store.saved.board
         if weekly != store.week {
@@ -976,6 +984,9 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
             guard !privacyCover else { throw Problem(tr("Your personal list is hidden while sharing.")) }
             if let id = req.id, !board.items.contains(where: { $0.id == id }) { throw Problem(tr("Task #{0} does not exist.", id)) }
             reply.context = board.handoff(task: req.id, weekly: store.week, journal: events)
+        case "codex-send", "codex-read", "codex-cancel", "codex-ack":
+            reply.codex = try codex.exchange(req.method, req.text ?? "")
+            return reply
         case "status": break
         case "stats":
             reply.stats = try store.sessions(limit: min(200, max(0, req.limit ?? 30)))

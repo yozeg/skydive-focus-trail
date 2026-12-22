@@ -13,6 +13,7 @@ plutil -lint Resources/Info.plist Resources/*.lproj/InfoPlist.strings
 Tools/check-languages
 Tools/package-mcp
 /usr/bin/python3 -B Tests/WeeklySources.py
+/usr/bin/python3 -B Tests/Coordinator.py
 /usr/bin/python3 -B Tools/threadbar --help >/dev/null
 Tools/swift-build Tools/Export.swift -o "$probe/export"
 (cd "$probe" && ./export)
@@ -42,6 +43,7 @@ staged="$("$folder/Install.command" --stage)"
 [[ "$staged" == "$folder"/.focus-verify.*/Threadbar.app ]]
 codesign --verify --strict --verbose "$staged"
 cmp dist/Threadbar.app/Contents/MacOS/Threadbar "$staged/Contents/MacOS/Threadbar"
+cmp Tools/coordinator.py "$staged/Contents/Resources/coordinator.py"
 cmp Tools/week.py "$staged/Contents/Resources/week.py"
 cmp Tools/threadbar "$staged/Contents/Resources/threadbarctl"
 diff -rq Resources/Languages "$staged/Contents/Resources/Languages"
@@ -54,6 +56,7 @@ reply = subprocess.check_output([sys.argv[1], "--mcp"], input=stream, text=True,
 init, tools = (json.loads(line)["result"] for line in reply.splitlines())
 assert init["serverInfo"]["version"] == sys.argv[2]
 names = {item["name"] for item in tools["tools"]}
-assert len(names) == 14 and {"threadbar_today", "threadbar_week", "threadbar_week_import", "threadbar_week_refresh"} <= names
+assert {"threadbar_codex_" + verb for verb in ("send", "read", "ack", "cancel")} <= names
+assert len(names) == 18 and {"threadbar_today", "threadbar_week", "threadbar_week_import", "threadbar_week_refresh"} <= names
 PY
 echo "Verified $name including an isolated staged install."

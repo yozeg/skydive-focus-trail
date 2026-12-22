@@ -18,11 +18,12 @@ done
 if [[ -n "${FOCUS_LIBPQ:-}" ]]; then
     cp "$FOCUS_LIBPQ/COPYRIGHT" "$app/Contents/Resources/PostgreSQL-LICENSE"
 fi
+cp Tools/coordinator.py "$app/Contents/Resources/coordinator.py"
 cp Tools/week.py "$app/Contents/Resources/week.py"
 cp Tools/threadbar "$app/Contents/Resources/threadbarctl"
 cp docs/Skydive-rules.txt "$app/Contents/Resources/Skydive-rules.txt"
 cp docs/Skydive.txt "$app/Contents/Resources/Skydive.txt"
-Tools/swift-build -O -whole-module-optimization Sources/{Actions,App,AppearanceView,CommandHighlighting,Controls,Details,Guide,LocalAPI,MacControls,MeetingViews,Panel,SessionView,WeeklyView,Sky}.swift -o "$app/Contents/MacOS/Threadbar"
+Tools/swift-build -O -whole-module-optimization Sources/{Actions,App,AppearanceView,CommandHighlighting,Controls,Coordinator,CodexView,Details,Guide,LocalAPI,MacControls,MeetingViews,Panel,SessionView,WeeklyView,Sky}.swift -o "$app/Contents/MacOS/Threadbar"
 minimum="$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
 actual="$(vtool -show-build "$app/Contents/MacOS/Threadbar" | awk '$1 == "minos" {print $2}')"
 [[ "$actual" == "$minimum" ]] || { echo "Unexpected deployment target $actual (expected $minimum)" >&2; exit 1; }

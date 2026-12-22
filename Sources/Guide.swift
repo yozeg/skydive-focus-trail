@@ -332,6 +332,7 @@ private struct GuideSheet: View {
             command("arrow.left.arrow.right", "/wait 3 >7", tr("Wait on #3, start #7"))
             command("arrow.left.arrow.right", "/pause >7", tr("Pause current, start #7"))
             command("arrow.left.arrow.right", tr("/done 3 >7 text"), tr("Archive #3, note on #7"), wide: true)
+            command("cpu", "Codex", tr("Ask Codex with JSON"))
             command("timer", "/delay 120", tr("Reminder in seconds"))
             command("trash", "/clear", tr("Request list reset"))
             Spacer(minLength: 4*u)

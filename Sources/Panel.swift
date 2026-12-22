@@ -158,6 +158,7 @@ struct PanelView: View {
                                 id: "strip.lost", color: .coral, bold: true)
                 }
                 Spacer(minLength: 0)
+                IconButton("cpu", "Codex · Ultrafast", color:.mintAccent, id:"codex") { app.openCodex() }
                 IconButton("bolt.fill", tr("Sky input · ") + app.skyKeys, color: .mintAccent, id: "sky.toggle") { app.activateSky() }
                 IconButton("person.2.fill", app.board.isMeeting ? tr("Meeting recap") : tr("Meeting"), id: "meeting") { app.meetingHub() }
                 if !app.board.isMeeting {
@@ -401,16 +402,21 @@ struct PanelView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 1.5) {
             NativeAction(glyph: app.skyMode ? "bolt.fill" : "bolt", label: "Sky", id: "sky.toggle",
                          color: app.skyMode ? .ink : .mintAccent, size: 13) {
                 if app.skyMode { app.exitSky() } else { app.activateSky() }
             }.frame(width: 64, height: 28)
                 .background(app.skyMode ? Color.mintAccent : Color.mintAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
                 .help(tr("Sky mode · ") + app.skyKeys)
+            NativeAction(glyph:"cpu", label:"Codex", id:"codex", color:.mintAccent, size:12.5) {
+                app.openCodex()
+            }.frame(width:75, height:28)
+                .background(Color.mintAccent.opacity(0.10), in:RoundedRectangle(cornerRadius:8))
+                .help("Codex · Ultrafast")
             NativeAction(glyph: "doc.on.clipboard", label: tr("Context"), id: "context", color: .panelText, size: 12.5) {
                 app.copyContext()
-            }.frame(width: 102, height: 28)
+            }.frame(width: app.hasDraft && !app.skyMode ? 78 : 98, height: 28)
                 .background(Color.panelText.opacity(0.065), in: RoundedRectangle(cornerRadius: 8))
                 .help(tr("Copy tasks and weekly brief"))
             Spacer(minLength: 0)

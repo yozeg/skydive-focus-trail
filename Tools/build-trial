@@ -3,4 +3,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 cd "${1:-.}"
-Tools/swift-build -D QA Sources/{Actions,App,AppearanceView,CommandHighlighting,Controls,Details,Guide,LocalAPI,MacControls,MeetingViews,Panel,SessionView,WeeklyView,Sky}.swift "$root/Tests/SkydiveTrial.swift" -o .build/ThreadbarTrial
+Tools/swift-build -D QA Sources/{Actions,App,AppearanceView,CommandHighlighting,Controls,Coordinator,CodexView,Details,Guide,LocalAPI,MacControls,MeetingViews,Panel,SessionView,WeeklyView,Sky}.swift "$root/Tests/SkydiveTrial.swift" -o .build/ThreadbarTrial

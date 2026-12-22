@@ -1,6 +1,6 @@
 # Open-source release checklist
 
-**Focus Trail for SkyDive 1.9.0 · build 12 · MIT · macOS 26+**
+**Focus Trail for SkyDive 1.10.0 · build 13 · MIT · macOS 26+**
 
 The first public distribution is source code. Build on your Mac with the [installation instructions](../README.md#install). Local packages carry an ad hoc signature. They are architecture-specific and require Homebrew PostgreSQL 16. The checklist separates local evidence from checks on GitHub and further testing with a live agent.
 
@@ -10,7 +10,7 @@ The first public distribution is source code. Build on your Mac with the [instal
 - [x] Keep the public name, owner, license, app version and command-line client version consistent. Retain `Threadbar.app`, the bundle identifier, socket path and rule markers for upgrades.
 - [x] Include only source, resources, test fixtures, build scripts, workflow, documentation and license. Exclude private development history, chat exports, profiles, local briefs, database files, build directories and environment files.
 - [x] Check tracked filenames, text, documentation links, file modes and image metadata for unintended content. Use an author address intended for public commits.
-- [x] Inspect all 24 documentation screenshots. The QA database contains sample tasks and meeting participants. Include the [switch, reminder and return](../README.md#pick-up-where-you-left-off) sequence.
+- [x] Inspect all documentation screenshots. The QA database contains sample tasks and meeting participants. Include the [switch, reminder and return](../README.md#pick-up-where-you-left-off) sequence.
 - [x] Describe the privacy boundary for same-user socket access, clipboard, weekly imports and optional local readers. Keep task text out of the reusable rules.
 
 ## 2. Verify a clean build and package
@@ -23,7 +23,7 @@ Run `Tools/verify-release` from the repository root. It exits on failure. Use a 
 - [x] Run 50 measured four-command batches after warmup. Fail on a dropped switch, wrong destination or incorrect note sequence. Check [performance on small and large boards](Performance.md).
 - [x] Build the release executable. Compare its deployment target with `LSMinimumSystemVersion`. Both must be `26.0`. Check the architecture, expected application identifier and signature.
 - [x] Produce a local ZIP, compute and verify SHA-256, test the archive, extract it and compare the installer, license and setup prompt. Reject an unknown installer argument.
-- [x] Stage the extracted app, verify the copied signature and compare the executable, reader, command-line client and translations. Check MCP initialization and discover 14 tools without contacting a live board.
+- [x] Stage the extracted app, verify the copied signature and compare the executable, reader, command-line client and translations. Check MCP initialization and discover 18 tools without contacting a live board.
 
 ## 3. Exercise the interface on macOS
 

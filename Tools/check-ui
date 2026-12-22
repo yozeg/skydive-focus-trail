@@ -1,7 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-Tools/swift-build -D QA Sources/{Actions,App,AppearanceView,CommandHighlighting,Controls,Details,Guide,LocalAPI,MacControls,MeetingViews,Panel,SessionView,WeeklyView,Sky}.swift Tests/{PanelChecks,MeetingChecks}.swift -o .build/ThreadbarQA
+Tools/swift-build -D QA Sources/{Actions,App,AppearanceView,CommandHighlighting,Controls,Coordinator,CodexView,Details,Guide,LocalAPI,MacControls,MeetingViews,Panel,SessionView,WeeklyView,Sky}.swift Tests/{PanelChecks,MeetingChecks}.swift -o .build/ThreadbarQA
+if [[ "${1:-}" == --codex ]]; then
+    exec .build/ThreadbarQA --codex --seed Tests/seed.json
+fi
 if [[ "${1:-}" == --week-demo ]]; then
     exec .build/ThreadbarQA --week-demo --seed Tests/seed.json
 fi

@@ -121,7 +121,15 @@ def rpc(method, **params):
 
 assert rpc('initialize', protocolVersion='2025-06-18')['protocolVersion'] == '2025-06-18'
 tools = {t['name']: t for t in rpc('tools/list')['tools']}
-assert len(tools) == 14
+assert len(tools) == 18
+assert tools["threadbar_codex_send"]["annotations"]["openWorldHint"]
+assert tools["threadbar_codex_read"]["annotations"]["readOnlyHint"]
+for verb in ("send", "read", "ack", "cancel"):
+    args = {"id": "offline"}
+    if verb == "send":
+        args["q"] = "This request must not start a model"
+    blocked = rpc("tools/call", name="threadbar_codex_" + verb, arguments=args)
+    assert blocked["isError"] and "open_codex" in blocked["content"][0]["text"]
 assert tools['threadbar_week_import']['annotations']['destructiveHint']
 assert not tools['threadbar_week_refresh']['annotations']['readOnlyHint']
 assert all(tools[key]['annotations']['readOnlyHint'] for key in ['threadbar_today', 'threadbar_week'])
