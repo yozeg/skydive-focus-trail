@@ -53,6 +53,10 @@ if "$folder/Install.command" --unknown >/dev/null 2>&1; then echo "Unexpected in
 staged="$("$folder/Install.command" --stage)"
 [[ "$staged" == "$folder"/.focus-verify.*/Threadbar.app ]]
 codesign --verify --deep --strict --verbose "$staged"
+[[ "$(stat -f %OLp "$staged/Contents/MacOS/Threadbar")" == 755 ]] || {
+    echo "The extracted executable must be mode 755." >&2
+    exit 1
+}
 result="$("$staged/Contents/MacOS/Threadbar" --check-install)"
 echo "$result"
 if [[ -n "${FOCUS_TEST_PG_BIN:-}" ]]; then

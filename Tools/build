@@ -30,6 +30,9 @@ Tools/swift-build -O -whole-module-optimization Sources/{Actions,App,AppearanceV
 minimum="$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
 actual="$(vtool -show-build "$app/Contents/MacOS/Threadbar" | awk '$1 == "minos" {print $2}')"
 [[ "$actual" == "$minimum" ]] || { echo "Unexpected deployment target $actual (expected $minimum)" >&2; exit 1; }
+# Keep the workspace private while giving the distributed app standard modes.
+# syspolicy_check requires all three execute bits on the main executable.
+chmod -R u+rwX,go+rX "$app"
 codesign --force --sign - "$app"
 codesign --verify --strict --verbose "$app"
 if [[ -e dist/Threadbar.app ]]; then mv dist/Threadbar.app "$stage/previous.app"; fi

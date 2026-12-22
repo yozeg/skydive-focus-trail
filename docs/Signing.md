@@ -4,9 +4,16 @@ The ordinary `Tools/build` and `Tools/package` commands create local ad hoc buil
 
 ## Downloadable build
 
-[Focus Trail 1.10.0 for Apple Silicon](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.10.0) uses ad hoc signatures on the app and the included PostgreSQL tools. The checksum helps detect a damaged download. Neither the checksum nor this signature authenticates a developer. Apple has not notarized this version. Gatekeeper may block it. Keep system protections enabled and see [Apple’s guidance](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+The recommended [Apple Silicon download](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip) includes a stapled Apple notarization ticket. The app, three PostgreSQL programs and 26 loadable modules carry timestamped Developer ID signatures. The older ZIP without `-Notarized` has an ad hoc signature and may be blocked by Gatekeeper.
 
-For maintainers, `Tools/verify-release --portable` creates and tests the ZIP in `dist/`. It verifies the upstream PostgreSQL archive, builds a static client and packages the server, `initdb`, `pg_ctl`, loadable modules, support files and copyright notice. The installed app looks up the bundled tools first. Plain source builds use Homebrew. A previously downloaded archive may be supplied as `FOCUS_PG_ARCHIVE`. The same SHA-256 check applies.
+After verifying the [SHA-256 file](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip.sha256), extract the archive. Run the following commands from the folder containing `Threadbar.app`. Look for acceptance with `source=Notarized Developer ID`. If either check fails, keep system protections enabled and stop the installation.
+
+```sh
+codesign --verify --strict --deep Threadbar.app
+spctl --assess --type execute --verbose=2 Threadbar.app
+```
+
+For maintainers, `Tools/verify-release --portable` creates and tests the local ad hoc package in `dist/` before distribution signing. It verifies the upstream PostgreSQL archive, builds a static client and packages the server, `initdb`, `pg_ctl`, loadable modules, support files and copyright notice. The installed app looks up the bundled tools first. Plain source builds use Homebrew. A previously downloaded archive may be supplied as `FOCUS_PG_ARCHIVE`. The same SHA-256 check applies.
 
 The staged executable’s `--check-install` mode starts a temporary sample board, verifies a restart and exits. It never opens the user’s board or contacts Codex. The packaging test also opens an isolated Homebrew 16 fixture with the new server and checks the runtime links. A clean Mac and a Gatekeeper assessment are separate checks.
 

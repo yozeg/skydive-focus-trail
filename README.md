@@ -2,9 +2,9 @@
 
 **Work at the speed of thought. Pick up right where you left off.**
 
-[**Download Focus Trail 1.10.0 for Apple Silicon**](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64.zip) · [Checksum and release notes](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.10.0) · [Installation](#install)
+[**Download Focus Trail 1.10.0 for Apple Silicon**](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip) · [Checksum and release notes](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.10.0) · [Installation](#install)
 
-macOS 26+ · Includes PostgreSQL 16 · Ad hoc signature · No Apple notarization. Gatekeeper may block first launch.
+macOS 26+ · Apple Silicon · Developer ID signed · Notarized by Apple · PostgreSQL 16 included
 
 SkyDive lets you move from one idea to the next in seconds. Focus Trail keeps track of what you were doing, what interrupted you and what to do next. You can return to any unfinished task with one click.
 
@@ -122,12 +122,12 @@ For a Skydive-led installation, start with the [setup prompt](docs/Skydive-Setup
 
 ### Download the Mac app
 
-The [Apple Silicon ZIP](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64.zip) runs on **macOS 26 or later**. The app includes PostgreSQL 16.16 and starts it on a private Unix socket. The tracker works without a compiler, Homebrew or a separate database service.
+The [Apple Silicon ZIP](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip) runs on **macOS 26 or later**. The app includes PostgreSQL 16.16 and starts it on a private Unix socket. The tracker works without a compiler, Homebrew or a separate database service.
 
-**Signing status** · This build has an ad hoc signature. It has no Developer ID signature or Apple notarization. Gatekeeper may block it. Keep system protections enabled. See [Apple’s guidance](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) and the source build below.
+Choose the file ending in `-Notarized.zip`. It contains the Developer ID signed app with its Apple notarization ticket. The original ad hoc ZIP remains available for existing links. See [signature verification](docs/Signing.md).
 
-1. Download the ZIP and its [SHA-256 file](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64.zip.sha256) to the same folder. From that folder run `shasum -a 256 -c Focus-Trail-for-SkyDive-1.10.0-macOS-arm64.zip.sha256`. Stop if verification fails.
-2. Extract the ZIP. Save drafts and quit an older copy before updating. Move `Threadbar.app` into `~/Applications` and open it. The included `Install.command` can do the copy and keep the previous app during an update. Leave the data folder in place.
+1. Download the ZIP and its [SHA-256 file](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip.sha256) to the same folder. From that folder run `shasum -a 256 -c Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip.sha256`. Stop if verification fails.
+2. Extract the ZIP. Save drafts and quit the old copy before updating. In Finder press **Shift+Cmd+H**, open **Applications** (create it if needed) and move `Threadbar.app` there. Open the app. Leave the data folder in place.
 3. Click the Focus Trail menu bar icon or press **Ctrl+Shift+Space**. Use **Ctrl+Shift+S** for the Sky editor.
 
 Optional integrations use `/usr/bin/python3` for the CLI, MCP, local weekly refresh and the [Codex coordinator](docs/Codex.md). Codex also needs a signed-in CLI with access to Ultrafast. You can track tasks without connecting an account.
@@ -145,7 +145,7 @@ brew install postgresql@16
 Tools/install
 ```
 
-To start with the Sky editor selected, pass `--start-sky` to `Tools/install` or `Install.command`. Add `--start-hidden` for a background launch or `--start-expanded` for an open panel. These flags apply to that launch only.
+To start with the Sky editor selected, pass `--start-sky` to `Tools/install` or to the `Install.command` script in a locally built package. Add `--start-hidden` for a background launch or `--start-expanded` for an open panel. These flags apply to that launch only.
 
 To create a local ZIP run `Tools/package`. To build and test a ZIP with the embedded PostgreSQL server run `Tools/verify-release --portable`. See [Signing a build](docs/Signing.md) for signature types and release checks.
 

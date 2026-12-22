@@ -2,7 +2,7 @@
 
 **Focus Trail for SkyDive 1.10.0 · build 14 · MIT · macOS 26+**
 
-[Version 1.10.0](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.10.0) includes an Apple Silicon ZIP with PostgreSQL 16.16, a SHA-256 file, an optional MCP bundle and source. The app has an ad hoc signature. Gatekeeper may block it. See [installation](../README.md#install) and [signing status](Signing.md).
+[Version 1.10.0](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.10.0) includes an Apple Silicon ZIP with PostgreSQL 16.16, a SHA-256 file, an optional MCP bundle and source. Choose the Developer ID signed `-Notarized.zip`. The original ad hoc ZIP is retained for existing links. See [installation](../README.md#install) and [signing status](Signing.md).
 
 ## 1. Prepare the public tree
 
@@ -55,7 +55,8 @@ Use this sequence for the initial release. For later versions, preserve public h
 
 - [ ] **Live SkyDive**. In a disposable workspace, try the setup prompt, read the current focus, switch twice, attach notes, trigger the return reminder and verify the receipt and restored context. Record human-visible latency and errors separately from local timing.
 - [ ] **Intel hardware**. Run the full build and UI checks on an Intel Mac before claiming tested support. Local release checks used Apple Silicon.
-- [ ] **Developer ID and first launch**. Sign with Developer ID Application, notarize, staple and assess the extracted app. Check Gatekeeper and first launch on a clean Mac before claiming this level of support.
+- [x] **Developer ID**. Verify the timestamped signatures, notarization ticket, Gatekeeper assessment, distribution check and sample board restart after extracting the recommended ZIP.
+- [ ] **First launch on a clean Mac**. Test a browser download and first launch on a second Mac without development tools.
 
 ## Publish the optional MCP bridge
 
