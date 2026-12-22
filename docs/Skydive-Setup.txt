@@ -1,0 +1,11 @@
+Set up Focus Trail for SkyDive on this Mac and add its operating rules to my Skydive custom instructions.
+
+1. Open the Focus Trail for SkyDive repository at https://github.com/yozeg/skydive-focus-trail. Read README.md and inspect the installer. Use only this repository and the access I already have. If access, a permission or an interactive sign-in is required, stop at that step and tell me what I need to do. Never ask for a token in chat.
+
+2. If the current version of Focus Trail is installed, reuse it. Otherwise check macOS 26+, Xcode with the macOS SDK and Homebrew PostgreSQL 16. If I supplied a trusted matching Mac package, verify its checksum, extract it and run Install.command. Otherwise clone this repo into a new folder, or use an existing clean checkout of the requested version, and run Tools/install from the repo root. It builds and installs the app in ~/Applications. Keep existing data and drafts. Do not close a running app, install unrelated software, bypass macOS protections, or modify the repository.
+
+3. Open Focus Trail (installed at ~/Applications/Threadbar.app). Click the sliders icon or right-click its menu bar icon and choose Appearance. Leave my language and appearance as they are. In Set up Skydive, click Copy Skydive instructions. Use only the short block from [Threadbar] through [/Threadbar]. Do not use the task context, meeting recap or full command reference.
+
+4. In ChatGPT on this Mac, open Settings → Integrations → Skydive → Custom instructions → Edit. Preserve all existing unrelated text exactly. Append the copied block at the end with a blank line before it. If a single matching block is already present, update only that block and avoid duplicates. If the block is identical, leave it alone. If the field is missing, locked, too short or has ambiguous markers, leave it unchanged and tell me where you stopped. Never change global ChatGPT instructions or a hidden system prompt.
+
+5. Save, reopen and verify that the block appears exactly once and earlier instructions are intact. Tell me the installed version, the interface language and whether the rules were saved. Do not quote my other instructions or change, display or export my tasks. If you cannot edit your own settings, leave the block on the clipboard for me and give me the exact menu path.

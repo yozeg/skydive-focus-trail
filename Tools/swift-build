@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+pg=/opt/homebrew/opt/postgresql@16
+if [[ ! -x "$pg/bin/postgres" ]]; then pg=/usr/local/opt/postgresql@16; fi
+[[ -x "$pg/bin/postgres" ]] || { echo "Install PostgreSQL 16 with brew install postgresql@16" >&2; exit 1; }
+exec swiftc -target "$(uname -m)-apple-macosx26.0" -swift-version 5 -module-cache-path "$PWD/.build/cache" -I "$pg/include" -L "$pg/lib" -lpq -import-objc-header Sources/Bridge.h -parse-as-library Sources/{Localization,Instructions,Russian,Appearance,Model,Meeting,Commands,Sessions,Weekly,Storage}.swift "$@"

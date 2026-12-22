@@ -1,0 +1,72 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+fail() { echo "$*" >&2; exit 1; }
+# Stage into a fresh private directory for package verification. Staging
+# never launches an app, replaces an installation or opens a database.
+stage_only=0
+if [[ $# == 1 && "$1" == --stage ]]; then
+    stage_only=1
+    shift
+fi
+# Keep the editor and panel state when updating an idle installation.
+for option in "$@"; do
+    case "$option" in
+        --start-hidden|--start-expanded|--start-sky) ;;
+        *) fail "Unknown launch option: $option" ;;
+    esac
+done
+check_idle() {
+    if (( stage_only )); then return; fi
+    if pgrep -x -u "$(id -u)" Threadbar >/dev/null || [[ -S "$HOME/Library/Application Support/Threadbar/control.sock" ]]; then
+        fail "Save drafts, then choose Quit Threadbar from its menu bar icon and run this installer again."
+    fi
+}
+[[ "$(uname -s)" == Darwin && "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ]] || fail "Requires macOS 26 or later."
+[[ -x /opt/homebrew/opt/postgresql@16/bin/postgres || -x /usr/local/opt/postgresql@16/bin/postgres ]] ||
+    fail "Install PostgreSQL 16 first with brew install postgresql@16."
+check_idle
+if [[ "$(basename "$0")" == Install.command ]]; then
+    source_app="$PWD/Threadbar.app"
+else
+    cd ..
+    Tools/build
+    source_app="$PWD/dist/Threadbar.app"
+fi
+verify_app() {
+    [[ "$(plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist")" == local.zn.threadbar ]] ||
+        fail "Unexpected application at $1. No replacement performed."
+    codesign --verify --strict "$1"
+}
+verify_app "$source_app"
+arch="$(uname -m)"
+lipo -verify_arch "$arch" "$source_app/Contents/MacOS/Threadbar" || fail "Build from source for $arch."
+if (( stage_only )); then
+    applications="$(mktemp -d "$PWD/.focus-verify.XXXXXXXX")"
+else
+    applications="$HOME/Applications"
+    mkdir -p "$applications"
+fi
+target="$applications/Threadbar.app"
+[[ ! -L "$target" ]] || fail "Refusing to replace a symbolic link."
+stage="$(mktemp -d "$applications/.threadbar-install.XXXXXXXX")"
+ditto "$source_app" "$stage/Threadbar.app"
+verify_app "$stage/Threadbar.app"
+check_idle
+if [[ -e "$target" ]]; then
+    verify_app "$target"
+    mv "$target" "$stage/previous"
+    echo "Previous app saved at $stage/previous"
+fi
+if ! mv "$stage/Threadbar.app" "$target"; then
+    if [[ -d "$stage/previous" && ! -e "$target" ]]; then mv "$stage/previous" "$target"; fi
+    fail "Could not install Threadbar. Check $stage."
+fi
+if (( stage_only )); then echo "$target"; exit 0; fi
+echo "Installed $target"
+if (( $# )); then
+    open -g "$target" --args "$@"
+else
+    open -g "$target"
+fi

@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Check literal source keys, translated catalogs and command placeholders offline."""
+from pathlib import Path
+import json
+import re
+
+root = Path(__file__).resolve().parents[1]
+paths = root / "Resources" / "Languages"
+used = set()
+for path in (root / "Sources").glob("*.swift"):
+    for text in re.findall(r'\btr\(("(?:[^"\\]|\\.)*")', path.read_text(encoding="utf-8")):
+        used.add(json.loads(text))
+
+
+def unique(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate localization key")
+    return data
+
+
+def markers(value):
+    return sorted(re.findall(r"\{\d+\}", value))
+
+
+def validate(code, expected):
+    data = json.loads((paths / f"{code}.json").read_text(encoding="utf-8"), object_pairs_hook=unique)
+    if expected is not None and set(data) != expected:
+        raise ValueError(f"{code} catalog differs by {set(data) ^ expected}")
+    if used - data.keys():
+        raise ValueError(f"Missing {code} translations for {used - data.keys()}")
+    for key, value in data.items():
+        if not value.strip() or markers(key) != markers(value):
+            raise ValueError(f"Invalid translation in {code} for {key}")
+    print(f"{code} ✓ {len(data)} entries, {len(used)} literal keys")
+    return set(data)
+
+
+catalog = None
+for lang in ("es", "fr", "de", "it", "ru"):
+    catalog = validate(lang, catalog)

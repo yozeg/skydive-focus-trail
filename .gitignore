@@ -1,0 +1,11 @@
+.build/
+.private/
+dist/
+.DS_Store
+__pycache__/
+.focus-verify.*/
+*.pgdump
+/weekly-sources.json
+/brief.json
+.env
+.env.*

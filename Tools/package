@@ -1,0 +1,17 @@
+#!/bin/bash
+# Build an architecture-specific local archive. No task data or credentials.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+Tools/build
+app=dist/Threadbar.app
+version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+name="Focus-Trail-for-SkyDive-$version-macOS-$(uname -m)"
+folder="$(mktemp -d "$PWD/.build/package.XXXXXXXX")/$name"
+mkdir -p "$folder"
+ditto "$app" "$folder/Threadbar.app"
+cp Tools/install "$folder/Install.command"
+cp docs/Skydive-Setup.txt "$folder/"
+if [[ -f LICENSE ]]; then cp LICENSE "$folder/"; fi
+ditto -c -k --norsrc --noextattr --keepParent "$folder" "$folder.zip"
+mv "$folder.zip" "dist/$name.zip"
+(cd dist && shasum -a 256 "$name.zip" | tee "$name.zip.sha256")

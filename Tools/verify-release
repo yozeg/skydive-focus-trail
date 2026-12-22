@@ -1,0 +1,53 @@
+#!/bin/bash
+# Run from a source checkout. Never launch the release app or contact a live board.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p .build
+probe="$(mktemp -d "$PWD/.build/verify.XXXXXXXX")"
+mkdir "$probe/docs"
+for script in Tools/{build,build-trial,check-ui,install,package,swift-build,verify-release}; do
+    bash -n "$script"
+done
+plutil -lint Resources/Info.plist Resources/*.lproj/InfoPlist.strings
+Tools/check-languages
+/usr/bin/python3 -B Tests/WeeklySources.py
+/usr/bin/python3 -B Tools/threadbar --help >/dev/null
+Tools/swift-build Tools/Export.swift -o "$probe/export"
+(cd "$probe" && ./export)
+for file in Skydive-rules.txt Skydive.txt; do
+    cmp "docs/$file" "$probe/docs/$file"
+done
+
+Tools/swift-build Tests/Checks.swift -o "$probe/checks"
+"$probe/checks"
+Tools/swift-build -O Tests/SkyLatency.swift -o "$probe/latency"
+"$probe/latency"
+Tools/swift-build -O Tests/Performance.swift -o "$probe/performance"
+"$probe/performance"
+Tools/package
+
+version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+name="Focus-Trail-for-SkyDive-$version-macOS-$(uname -m)"
+(cd dist && shasum -a 256 -c "$name.zip.sha256" && unzip -tq "$name.zip")
+ditto -x -k "dist/$name.zip" "$probe"
+folder="$probe/$name"
+cmp Tools/install "$folder/Install.command"
+cmp LICENSE "$folder/LICENSE"
+cmp docs/Skydive-Setup.txt "$folder/Skydive-Setup.txt"
+test -x "$folder/Install.command"
+if "$folder/Install.command" --unknown >/dev/null 2>&1; then echo "Unexpected installer option accepted" >&2; exit 1; fi
+staged="$("$folder/Install.command" --stage)"
+[[ "$staged" == "$folder"/.focus-verify.*/Threadbar.app ]]
+codesign --verify --strict --verbose "$staged"
+cmp dist/Threadbar.app/Contents/MacOS/Threadbar "$staged/Contents/MacOS/Threadbar"
+cmp Tools/week.py "$staged/Contents/Resources/week.py"
+cmp Tools/threadbar "$staged/Contents/Resources/threadbarctl"
+diff -rq Resources/Languages "$staged/Contents/Resources/Languages"
+/usr/bin/python3 -B - "$staged/Contents/Resources/threadbarctl" "$version" <<'PY'
+import json, subprocess, sys
+payload = dict(jsonrpc='2.0', id=1, method='initialize', params={})
+reply = subprocess.check_output([sys.argv[1], "--mcp"], input=json.dumps(payload)+"\n", text=True, timeout=10)
+assert json.loads(reply)["result"]["serverInfo"]["version"] == sys.argv[2]
+PY
+echo "Verified $name including an isolated staged install."

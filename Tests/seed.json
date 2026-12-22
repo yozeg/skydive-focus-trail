@@ -1,0 +1,8 @@
+[
+ {"title":"Design · Task panel","phase":"focus","note":"Check line heights and notes."},
+ {"title":"Review · Colors","phase":"ready","note":"","snapshot":"20 Dec"},
+ {"title":"Data · Check","phase":"waiting","note":"","snapshot":"20 Dec"},
+ {"title":"Research · Fonts","phase":"queue","note":"","snapshot":"20 Dec"},
+ {"title":"Tests · Legibility","phase":"paused","note":"","snapshot":"20 Dec"},
+ {"title":"Layout · Dark theme","phase":"deferred","note":"","snapshot":"20 Dec"}
+]

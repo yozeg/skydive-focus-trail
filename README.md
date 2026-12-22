@@ -1,0 +1,331 @@
+# Focus Trail for SkyDive
+
+**Work at the speed of thought. Pick up right where you left off.**
+
+SkyDive lets you move from one idea to the next in seconds. Focus Trail keeps track of what you were doing, what interrupted you and what to do next. You can return to any unfinished task with one click.
+
+Designed for people who switch context often, including people with ADHD. SkyDive can run the whole panel for you. In one paste it can save a next step, put one task on hold and bring another into focus. You can take over at any time.
+
+[Set up SkyDive](docs/Skydive-Setup.txt) · [See a return](#pick-up-where-you-left-off) · [Weekly brief](#start-with-your-week) · [Review sessions](#session-history) · [Commands](#commands) · [Install](#install) · [Manual controls](#manual-controls)
+
+[Release checklist](docs/Release-checklist.md) · [Performance results](docs/Performance.md) · [macOS checks](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml)
+
+## Pick up where you left off
+
+Losing focus is normal. The hard part is remembering exactly where to resume.
+
+Imagine you’re drafting a launch email. You’ve just decided where to put the demo link when a mobile sign-in bug interrupts you. As soon as Skydive records the switch, Focus Trail keeps the email, its last note and the name of the task that took its place.
+
+Four minutes later, the red **Return #1** card sits above the sign-in bug. The card shows the next step or latest note right there.
+
+> **You** — “Sky, what was I doing before we switched to the sign-in bug?”<br>
+> **Skydive** — “Drafting the launch email. You wanted to add the demo link below the opening line.”<br>
+> **You** — “Take me back.”
+
+Skydive can bring the email back into focus with one command, `#1`. The green card shows exactly where to resume.
+
+<p align="center">
+  <a href="docs/Threadbar-Return-Reminder.png"><img src="docs/Threadbar-Return-Reminder.png" width="360" valign="top" alt="Before returning. Red RETURN #1 shows Draft the launch email, 4 min away and Switched to Fix mobile sign-in. Green IN FOCUS #2 shows the sign-in bug."></a>
+  <a href="docs/Threadbar-Return-Resumed.png"><img src="docs/Threadbar-Return-Resumed.png" width="360" valign="top" alt="After returning. The email is in focus again with the saved note Add the demo link below the opening line. The unfinished sign-in task now has a countdown."></a>
+</p>
+
+Even when the panel is collapsed, Skydive can read **↩ #1** beside the current task. The strip keeps the reminder visible while you work.
+
+<p align="center"><img src="docs/Threadbar-Return-Strip.png" width="408" alt="Compact strip showing a red return marker for task 1 while task 2 stays in focus"></p>
+
+### How Skydive records a switch
+
+The [seven operating rules](docs/Skydive-rules.txt) tell Skydive to check the strip at the start of work and after breaks, then record each change of topic. Focus Trail starts the return timer as soon as it receives the switch. It doesn’t listen to conversations or infer changes from speech on its own.
+
+| What you say | What Skydive does | What happens |
+| --- | --- | --- |
+| “Remember to put the demo link under the opening line.” | `=Add the demo link below the opening line.` | The email keeps a precise next step. |
+| “Let’s switch to mobile sign-in and check the redirect.” | `#2 Check the redirect on a phone.` | Task 2 takes focus. The email keeps its note and gets a [two-minute countdown](docs/Threadbar-Return-Switch.png). |
+| “What did we leave unfinished?” | Reads the strip and return card, then checks the task history for the last note. | Once the timer expires, the card shows the full time away and what interrupted the email. |
+| “Take me back to the email.” | `#1` | The original note is visible again. The unfinished bug gets its own countdown. [History](docs/Threadbar-Return-History.png) keeps the switch, reminder and return. |
+
+If you’re only mentioning the bug, Skydive can use `@2 Check the redirect on a phone.` to add a note without interrupting the email. If the fix is finished, `/done 2 >1` closes the bug and resumes the email in one step. If someone else is investigating, `/wait 2 >1` keeps the bug out of the reminder list.
+
+### Why the interface works for Skydive
+
+- **Stable task numbers** let Skydive address a task after its row moves. One line can switch focus and record a note.
+- **Sky mode** keeps a dedicated editor ready for another command. Skydive can paste up to 50 commands in one batch without replacing your quick-input draft. [Live colors](#sky-mode) show where each action starts.
+- **Visible confirmations** show which tasks changed. If a line fails, the entire batch stays editable and nothing is saved. Skydive can check the receipt before retrying.
+- **One-screen help** puts examples and shortcuts together. Native controls expose task numbers and actions to macOS Accessibility.
+- **Shared meetings** let one Skydive track one topic and separate assignments for two or three people on a single Mac. [Meeting script](docs/Skydive-Meeting.txt)
+- **Appearance commands** let Skydive change the language, colors and size in one line, such as `;theme ocean; width 460; size 110`. [All settings](#appearance-and-language)
+
+<details>
+<summary>Command sequence for the example</summary>
+
+On an empty list, Skydive can press **Ctrl+Shift+S**, paste these lines and press **Enter**. The first three lines set up the example. The last line switches to the bug. On a real board, Skydive should read the current IDs first.
+
+```text
+! Draft the launch email
+=Add the demo link below the opening line.
++ Fix mobile sign-in
+#2 Check the redirect on a phone.
+```
+
+Skydive can send `#1` immediately or wait for the reminder. The screenshots show a simulated timeline in the real Focus Trail interface. The dialogue illustrates the intended workflow.
+
+</details>
+
+## Start with your week
+
+SkyDive can pick up an unfinished project even after a few days away. Open **Weekly brief** with the calendar icon on the strip or panel. Read the current task first, then look at the return trail, outstanding questions and recent reports. A useful opening might be “The build was delivered. Did the tester reply, or should we keep it waiting?”
+
+![The full-screen weekly brief with live task numbers, review dates, sources and one-click next steps. The example uses synthetic projects.](docs/Weekly.png)
+
+Each card has a dated summary, a suggested next step and a button to copy its sources. **Focus** returns to an existing task. **Add to list** queues a candidate without interrupting the current task. Suggestions stay separate from your board and session totals until you act.
+
+**Context** copies open tasks, notes and a bounded weekly handoff to your clipboard. A single task copy stays scoped to that task. Meetings never include personal cards. SkyDive can also read the screen directly without MCP or the clipboard.
+
+Use **Copy web request** to ask Codex for a seven-day review of Codex, Antigravity, ChatGPT and Gemini. You choose when to share the request and which conversations are available. With an optional private source profile, **Refresh local** checks for subsequent activity on this Mac. The same check can run every 30 minutes while Focus Trail is running. Project Memory can supply past decisions and Graphify can link them to source files. Local checks mark changes for review and leave task status alone.
+
+[Set up local sources, import a brief and understand the privacy boundaries](docs/Weekly.md)
+
+## Session history
+
+Click the **bar chart** on the panel or compact strip, or type `/stats`. Pick a session on the left to see how much time went to each task, which tasks pulled you away and how often you came back. **All sessions** shows the combined time and counts for this list. From your personal list, **All work** also includes the meetings that have recorded sessions. Each meeting stays separate during screen sharing.
+
+[![Session dashboard with four sessions, focus time by task, switches, returns and Sky commands](docs/Sessions.png)](docs/Sessions.png)
+
+[One session](docs/Session-Detail.png) · [Personal work and meetings](docs/Sessions-Overall.png) · [Light theme](docs/Sessions-Paper.png)
+
+- **Focus time** adds the intervals when a task held focus within a recorded session. The clock on the task itself shows wall time since selection and can include breaks.
+- **Sky focus** is the part of focus time that followed a selection in the Sky editor. The **Sky commands** counter includes each accepted task command from that editor. Anyone can use it. The app cannot tell who typed a command or measure model compute time.
+- **Switches** count changes between task numbers. A handoff counts once, even with an attached note. **Returns** count refocusing an interrupted task. A retry adds nothing. Undo changes the board and leaves the time already spent in the report.
+- A session starts with the first successful task command. **End session** preserves your focus and starts a fresh record on the next action. A personal idle break, sleep, switching lists or quitting also ends a session. Meetings allow quiet discussion. Closing the panel only hides it.
+- Tracking starts with this version. Earlier events stay in History. Previously closed hours are never reconstructed from gaps in the journal. The app saves a checkpoint every 30 seconds while tracking. An abrupt exit can lose the time since the last checkpoint.
+
+## Install
+
+For a Skydive-led installation, start with the [setup prompt](docs/Skydive-Setup.txt). It covers installation, copying the rules and checking that your existing ChatGPT instructions are preserved.
+
+Focus Trail 1.8.1 runs locally on **macOS 26 or later**. The development build was checked on Apple Silicon. Use Xcode with a current macOS SDK, Homebrew PostgreSQL 16, and Python 3 for the CLI, MCP and checks. The app starts a separate PostgreSQL cluster on a private Unix socket. You do not need to start a Homebrew service.
+
+To **build from source**, review the [installer](Tools/install) and open Terminal. Skip the first two commands if you are already in a clean checkout. You can also use the [tagged source](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.8.1).
+
+```sh
+git clone https://github.com/yozeg/skydive-focus-trail.git
+cd skydive-focus-trail
+brew install postgresql@16
+Tools/install
+```
+
+To start with the Sky editor selected, pass `--start-sky` to `Tools/install` or `Install.command`. Add `--start-hidden` for a background launch or `--start-expanded` for an open panel. These flags apply to that launch only.
+
+**From a local package**, verify the matching `.zip.sha256` file with `shasum -a 256 -c Focus-Trail-for-SkyDive-1.8.1-macOS-arm64.zip.sha256`, extract the ZIP and run `Install.command`. To create a ZIP on your own Mac run `Tools/package` from the project root. The build is ad hoc signed and architecture-specific. It has no Apple notarization. If macOS blocks a downloaded build, build from trusted source on your Mac.
+
+Both paths install in `~/Applications/Threadbar.app`. Save drafts and quit any running copy before upgrading. The installer checks the application identity, keeps the previous bundle in a local staging folder during replacement and leaves the database alone. The menu bar icon toggles the panel. Right-click the icon to open **Appearance**, get help, move the panel or quit.
+
+### Open the app again
+
+Search for **Threadbar** in Spotlight or run the following command in Terminal.
+
+```sh
+open "$HOME/Applications/Threadbar.app"
+```
+
+Look for the menu bar icon. Press **Ctrl+Shift+Space** for quick input or **Ctrl+Shift+S** for the Sky editor. The calendar icon opens the weekly brief. The app keeps its original filename so updates can reuse the existing installation.
+
+### Start with Skydive
+
+If Focus Trail is already installed, you can add its operating rules to Skydive in a few steps.
+
+1. Open **Focus Trail → sliders icon → Appearance** or type `;settings` in quick input.
+2. In **Set up Skydive**, press **Copy Skydive instructions**. This copies seven reusable rules in the selected language. The block excludes tasks, participants, notes and drafts.
+3. In the ChatGPT desktop app, go to **Settings → Integrations → Skydive → Custom instructions → Edit** if available. Append the block after your existing text. Update a previous `[Threadbar]` block in place to avoid duplicates. Save and reopen to verify.
+4. Ask Skydive to read the current focus, return trail and **Weekly brief** before work. It can suggest one next step and update Focus Trail on topic changes. For a one-off session, paste the [rules](docs/Skydive-rules.txt) directly into that session.
+
+The button only writes to the clipboard. You control the editable instructions. Focus Trail cannot edit a hidden system prompt or guarantee that a model follows the rules. [Integration notes and limits](docs/Skydive.md)
+
+## Manual controls
+
+Every action is also available manually. You can use Focus Trail without running Skydive. Click a task title to switch, click the red **Return** card to resume it, or use the same commands Skydive uses. The buttons, keyboard shortcuts and settings all work on the same list, so you can take over at any point.
+
+<p align="center">
+  <img src="docs/Threadbar-Panel.png" alt="Personal tasks with actions and a focused prototype review" width="355">
+  <img src="docs/Threadbar-Sky.png" alt="Sky editor with two assignments and a meeting comment" width="355">
+</p>
+
+| Shortcut | What happens |
+| --- | --- |
+| **Ctrl+Shift+Space** | Open quick input. Enter saves and returns to the previous app. |
+| **Ctrl+Shift+S** | Open Sky, Focus Trail's persistent batch editor. |
+| **Ctrl+Shift+/** | Open the full-screen guide and settings. |
+| **Ctrl+Shift+M** | Start or resume a meeting, or review the active meeting. |
+| **Esc** | Leave a field, exit Sky or return from the guide. |
+
+Check the shortcuts shown on your Mac. If quick input conflicts with another registration, Focus Trail tries **Ctrl+Shift+Cmd+Space**. Native buttons also work without global shortcuts. The **?** button opens the [full-screen guide](docs/Threadbar-Guide.png). Use the eye icon to keep row actions visible. The latest note appears on the task card and history retains earlier entries.
+
+## When the return reminder appears
+
+- **Switching** starts a separate countdown for each unfinished task you leave. If you go from A to B to C, the first card remembers the move to B and the second remembers C. The strip shows up to three overdue IDs and a count of any others.
+- **Timing** defaults to 120 seconds. Set the interval in the guide or use `/delay 300` for five minutes. After a long idle break, switching can move the previous task straight to **Return**. Going idle by itself leaves the current task in focus. The timer on the card includes idle time. Session reports exclude recorded breaks. Focus Trail reads the system idle duration without recording keystrokes.
+- **Intentional stops** have their own statuses. Waiting, paused, queued and deferred tasks stay out of the return timer. Use `/ready 3` when a task is ready to start again.
+- **Window links** are optional. Link a personal task with the chain icon. macOS Accessibility permission lets Focus Trail match the exact window title and app identifier. After 60 seconds in a unique match the panel suggests a switch. You decide whether to accept. Disable suggestions with `;hints off`.
+
+<details>
+<summary>See the countdown and the task's history</summary>
+
+The left panel shows 15 seconds on the bug and 1 minute 45 seconds until the reminder appears. The history on the right records the original note, nine minutes in focus, the switch to the bug, the reminder and the return four minutes after the switch.
+
+<p align="center">
+  <img src="docs/Threadbar-Return-Switch.png" width="335" alt="Task 1 retains the demo link note with 1:45 left in the countdown. Task 2 has been in focus for 15 seconds.">
+  <img src="docs/Threadbar-Return-History.png" width="335" alt="Activity for the email shows Switched tasks, Lost focus after two minutes and In focus after four minutes away.">
+</p>
+
+</details>
+
+## Commands
+
+Use a stable task number, or `.` for the current task where a target is expected. New tasks have increasing IDs within their list. Change language without changing command words.
+
+| Input | Effect |
+| --- | --- |
+| `! title` or `/new title` | Start a task immediately. |
+| `+ title` or `/add title` | Add another topic without switching. |
+| `#3`, `/focus 3`, `#3 note` | Focus #3, optionally writing a note. |
+| `@3 note` or `/note 3 note` | Add to #3 without interrupting the current topic. |
+| `=text`, `=;reset` | Save a literal note, even when it resembles a command. Plain quick input creates a task when there is no focus. |
+| `/rename 3 title` | Keep the task number and change its title. |
+| `/plan . step`, `/report . claim`, `/fact . result` | Distinguish the next step, an agent's report and a verified result. The author supplies the verification. |
+| `/wait 3`, `/pause 3`, `/queue 3`, `/defer 3` | Give work an explicit status. |
+| `/ready 3`, `/lost 3`, `/done 3` | Mark ready, request a return, or finish and archive. |
+| `/pause >7`, `/done 3 >7 note` | Update the current task and hand focus to #7. One undo reverses both effects. |
+| `/delay 120` | Change the reminder interval from 1 to 3,600 seconds. |
+| `/undo` | Reverse one edit or whole batch, up to ten steps. |
+| `/sky`, `/sky on`, `/sky off` | Enter or leave the Sky editor. |
+| `/context` | Copy open tasks, notes and any personal weekly brief. A row copy covers one task. Meeting context stays separate. |
+| `/stats` | Open the full-screen session report. The local API returns a read-only snapshot. |
+| `/help` or `/guide` | Show the full-screen command reference. |
+| `/clear` or `/reset` | Ask to clear this list, history and session statistics. Clearing the personal list also removes its weekly brief. Confirm in the panel. |
+
+The red trash icon requests the same confirmation. After clearing, undo remains available until the next saved task change or app exit. The next task starts at #1. **`;reset` resets appearance only. `/reset` requests a list clear.**
+
+### Sky mode
+
+Both editors color commands as Skydive types or pastes them. In `/pause 1 >2 Review the design`, amber marks the pause on task #1. Green shows that task #2 takes focus and gets the note “Review the design”. In `/wait 3 ;; @3 Ask Alex for a date`, blue marks the wait and violet marks the separate note.
+
+<p align="center">
+  <img src="docs/Threadbar-Sky-Commands.png" width="390" valign="top" alt="Sky editor with four color-coded commands on three lines. The note after the green arrow belongs to task 2.">
+  <img src="docs/Threadbar-Quick-Commands.png" width="340" valign="top" alt="Quick input with amber pause, green focus and violet note on one line.">
+</p>
+
+The [full-screen guide](docs/Threadbar-Guide.png) uses the same colors. Compare the unsent batch on [Graphite](docs/Threadbar-Sky-Colors.png) and [Paper](docs/Threadbar-Sky-Colors-Paper.png). Copying a command preserves the original plain text.
+
+Colors preview the actions. Check the [receipt](docs/Threadbar-Sky-Receipt.png) to confirm they were saved before repeating a command.
+
+Paste up to 50 explicitly prefixed commands (48 KB) into Sky. **Enter** saves, **Shift+Enter** inserts a line, and **Cmd+Enter** saves and returns to work. A single-line batch like `#3 ;; @7 Check date` also works in quick input. Keep spaces around `;;`. A line starting with `=` stays literal. A [line error](docs/Threadbar-Sky-Error.png) leaves the entire batch unsaved and editable. Quick input and Sky keep separate in-memory drafts.
+
+### Meetings
+
+Start a room with `/meet Alex Sam`, or use **Ctrl+Shift+M** to choose or resume one. Use two or three distinct, single-word names of up to 20 characters. A bare `/meet` uses Alex and Sam. Meetings have separate tasks, notes, history, numbers and undo. Uninterrupted conversation without typing does not trigger a personal idle break.
+
+| Input | Meeting action |
+| --- | --- |
+| `/join Mia` | Add a third participant. |
+| `/to Sam Check mobile` | Create an assignment without changing the shared focus. |
+| `/by Alex We need two sizes` | Attribute a comment to the current topic. |
+| `/to ? task`, `/by ? comment` | Mark an unknown assignee or speaker for confirmation. |
+| `/assign 3 Mia`, `/assign 3 -` | Reassign task #3 or return it to the group. |
+| `/summary` | Show the recap grouped by person, excluding undone batches. |
+| `/end` | Save the meeting and hide the panel. |
+
+Stop screen sharing before opening the personal list. For the first minute after ending a meeting, Focus Trail asks before showing it. The shared room is a single local list and has no remote accounts or call recording. [Meeting panel](docs/Threadbar-Meeting.png) · [Guide](docs/Threadbar-Meeting-Guide.png) · [Recap](docs/Threadbar-Recap.png) · [Call instructions](docs/Skydive-Meeting.txt)
+
+## Appearance and language
+
+English is the default even when macOS uses another language. Select **English, Spanish, French, German, Italian or Russian** at the top of Appearance. The app changes instantly. The settings screen has color wells, a preview, sliders, toggles and a **Copy settings command** button. Preferences are local to your Mac. Task titles, names and free text stay as entered.
+
+![Full-screen Appearance with language buttons, palette, layout sliders, preview and instructions](docs/Threadbar-Appearance.png)
+
+Use the same commands in quick input, Sky, the settings field or the local `run` method. Put appearance changes on their own line. One invalid value rejects the whole line. Use `=;theme paper` to save the command as a literal note.
+
+```text
+;language es; theme ocean; width 460; size 110; icons all
+;background #101B2B; text #F0F7FF; accent #7DD3FC; alert #FFA185
+```
+
+| Command | Values |
+| --- | --- |
+| `;settings` | Open Appearance. `;ui` and `;appearance` also work. |
+| `;language` | `en`, `es`, `fr`, `de`, `it`, `ru` |
+| `;theme` | `graphite`, `ocean`, `plum`, `paper` |
+| `;background`, `;text`, `;accent`, `;alert` | Six-digit `#RRGGBB`. Contrast against the background must reach 4.5 for text and 3 for accents and alerts. |
+| `;width` | 408–720 points before scaling |
+| `;size` | 85–135 percent |
+| `;opacity` | 70–100 percent |
+| `;radius` | 0–30 points |
+| `;icons` | `all` or `hover` |
+| `;notes` | `show` or `hide` |
+| `;hints` | `on` or `off` |
+| `;reset` | Restore the default look. Keep the language and all task data. |
+
+## Local API and MCP
+
+Focus Trail must be running. The installed client works while the panel is hidden. [Tools/threadbar](Tools/threadbar) also runs from a checkout. Read-only examples follow.
+
+```sh
+client="$HOME/Applications/Threadbar.app/Contents/Resources/threadbarctl"
+"$client" status
+"$client" settings
+"$client" rules
+"$client" instructions
+"$client" state
+"$client" context --id 3
+"$client" week
+"$client" history --id 3 --limit 10
+"$client" stats --limit 10
+```
+
+To make a change use `"$client" run ';theme paper; width 520'`. To write a task batch use `"$client" batch '@3 Review layout' '/plan 3 Compare versions'`. Commands act on the currently selected list. Read state first. The CLI also provides `summary`, `guide`, `show`, `hide` and `input`.
+
+The personal `week` endpoint returns the reviewed brief, update signals and refresh status. `week-import` replaces the reviewed set. `week-refresh` schedules an immediate local read. The review and local settings stay outside the reusable instructions. See [Weekly brief](docs/Weekly.md) for the JSON schema and examples.
+
+A client sends one UTF-8 JSON line ending in LF per connection to `~/Library/Application Support/Threadbar/control.sock`. The request limit is 65,536 bytes. For example, `{"method":"settings"}` returns `ok`, `appearance` and `styleCommand` alongside status. A failure returns `ok: false` and `error`. The `run` method takes `text`. The `batch` method accepts newline-separated task commands. Successful writes include a receipt and revision. Check `duplicate`, `receiptRevision`, `applied` and `changedIDs` when retrying. The in-process retry window lasts eight seconds. Clearing cannot be confirmed through this API.
+
+For clients supporting MCP over stdio, use the same client with `--mcp`. For example, to register it with Codex for the current user, run the following once.
+
+```sh
+codex mcp add threadbar -- "$HOME/Applications/Threadbar.app/Contents/Resources/threadbarctl" --mcp
+codex mcp get threadbar
+```
+
+Read with `threadbar_stats`, `threadbar_state`, `threadbar_history`, `threadbar_context`, `threadbar_summary`, `threadbar_instructions`, `threadbar_rules` or `threadbar_settings`. Write with `threadbar_run` and `threadbar_batch`. Connecting an MCP client does not configure Skydive.
+
+The `stats` method returns all-time totals for the active list and up to 200 recent session records (30 by default). Use `--limit 0` for totals only. Rows are keyed by task number. Durations are seconds and timestamps use ISO 8601. The session table contains task numbers, timestamps, durations and counters. It excludes task titles, notes and window names. It resolves task names from the active board when displaying the report.
+
+## Data and privacy
+
+The app manages PostgreSQL 16 under `~/Library/Application Support/Threadbar/pg16`. It commits board changes and history in a single transaction, keeps a recent event window in memory and stops its cluster on normal exit. It does not require a database server listening on TCP. Other services are separate. Data is stored without additional application-level encryption.
+
+The application directory has mode `0700` and the control socket has mode `0600`. Other permitted processes running as the same macOS user can contact it. Review which clients you authorize. `rules` excludes task content. `instructions` can include the current meeting roster. `week`, `state`, `context`, `summary` and `history` may contain private data. Copying places text on the clipboard. Check it before sharing.
+
+## Development
+
+Focus Trail is an independent macOS companion for SkyDive. The executable, local folder, accessibility identifiers, instruction markers and CLI retain the original `Threadbar` name so existing installations keep their data and integrations.
+
+The full `Tools/check-ui` run captures the same unsent batch in the Graphite and Paper themes in `.build/sky-colors.png` and `.build/sky-colors-paper.png`.
+
+Run `Tools/check-ui --session-demo` for a simulated work history with four sessions and one meeting. The report, detail and combined views are captured under `.build/`.
+
+To reproduce the return screenshots, run `Tools/check-ui --return-demo`. It uses an empty QA database and a simulated timeline. The test switches tasks, advances the reminder timer, checks the compact strip, invokes the native focus button and verifies the original note. The five captures appear in `.build/return-*.png`. This scenario runs locally without calling Skydive.
+
+For a complete local build and a test installation in a temporary folder, run the first command below. The remaining commands exercise the interface on a Mac with a logged-in desktop.
+
+```sh
+Tools/verify-release
+Tools/check-ui
+Tools/check-ui --return-demo
+Tools/check-ui --session-demo
+Tools/check-ui --week-demo
+```
+
+The UI checks use a separate PostgreSQL cluster, Unix socket, pasteboard and sample board. Run them in an interactive macOS session. They exercise Focus Trail's editor, macOS Accessibility controls and the local MCP bridge without launching Skydive. `Tools/build` writes `dist/Threadbar.app`. See the [translation guide](docs/Localization.md) for adding a language and refreshing exported instructions.
+
+## License
+
+[MIT](LICENSE) · Copyright © 2026 yozeg.

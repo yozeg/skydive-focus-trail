@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build dist
+# Never merge a previous bundle or stale resources into a new release.
+stage="$(mktemp -d "$PWD/.build/bundle.XXXXXXXX")"
+app="$stage/Threadbar.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Resources/Info.plist "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
+swiftc -module-cache-path .build/cache Tools/Icon.swift -o .build/icon
+.build/icon .build/Threadbar.iconset
+iconutil -c icns .build/Threadbar.iconset -o "$app/Contents/Resources/Threadbar.icns"
+ditto Resources/Languages "$app/Contents/Resources/Languages"
+for dir in Resources/*.lproj; do
+    ditto "$dir" "$app/Contents/Resources/$(basename "$dir")"
+done
+cp Tools/week.py "$app/Contents/Resources/week.py"
+cp Tools/threadbar "$app/Contents/Resources/threadbarctl"
+cp docs/Skydive-rules.txt "$app/Contents/Resources/Skydive-rules.txt"
+cp docs/Skydive.txt "$app/Contents/Resources/Skydive.txt"
+Tools/swift-build -O -whole-module-optimization Sources/{Actions,App,AppearanceView,CommandHighlighting,Controls,Details,Guide,LocalAPI,MacControls,MeetingViews,Panel,SessionView,WeeklyView,Sky}.swift -o "$app/Contents/MacOS/Threadbar"
+minimum="$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
+actual="$(vtool -show-build "$app/Contents/MacOS/Threadbar" | awk '$1 == "minos" {print $2}')"
+[[ "$actual" == "$minimum" ]] || { echo "Unexpected deployment target $actual (expected $minimum)" >&2; exit 1; }
+codesign --force --sign - "$app"
+codesign --verify --strict --verbose "$app"
+if [[ -e dist/Threadbar.app ]]; then mv dist/Threadbar.app "$stage/previous.app"; fi
+mv "$app" dist/Threadbar.app
