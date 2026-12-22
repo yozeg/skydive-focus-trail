@@ -17,6 +17,9 @@ for dir in Resources/*.lproj; do
 done
 if [[ -n "${FOCUS_LIBPQ:-}" ]]; then
     cp "$FOCUS_LIBPQ/COPYRIGHT" "$app/Contents/Resources/PostgreSQL-LICENSE"
+    if [[ -d "$FOCUS_LIBPQ/pgsql" ]]; then
+        ditto --norsrc --noextattr "$FOCUS_LIBPQ/pgsql" "$app/Contents/Resources/pgsql"
+    fi
 fi
 cp Tools/coordinator.py "$app/Contents/Resources/coordinator.py"
 cp Tools/week.py "$app/Contents/Resources/week.py"

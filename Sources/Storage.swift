@@ -16,7 +16,13 @@ enum DataHome {
 
 final class Store {
     private let home: URL
-    private let tools: URL = {
+    private let tools: URL
+    static let postgresBin: URL = {
+        if Bundle.main.bundleIdentifier == "local.zn.threadbar",
+           let root = Bundle.main.resourceURL?.appendingPathComponent("pgsql"),
+           FileManager.default.fileExists(atPath: root.path) {
+            return root.appendingPathComponent("bin")
+        }
         let candidates = ["/opt/homebrew/opt/postgresql@16/bin", "/usr/local/opt/postgresql@16/bin"]
         let path = candidates.first { FileManager.default.isExecutableFile(atPath:$0 + "/postgres") }
         return URL(fileURLWithPath:path ?? candidates[0])
@@ -49,7 +55,10 @@ final class Store {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init(home: URL = DataHome.url) { self.home = home }
+    init(home: URL = DataHome.url, tools: URL = Store.postgresBin) {
+        self.home = home
+        self.tools = tools
+    }
 
     private func tool(_ name: String, _ arguments: [String], allowFailure: Bool = false) throws -> Bool {
         let job = Process()

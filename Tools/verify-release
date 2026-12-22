@@ -1,9 +1,20 @@
 #!/bin/bash
-# Run from a source checkout. Never launch the release app or contact a live board.
+# Run from a source checkout. Exercise only isolated sample boards, without launching the UI.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 mkdir -p .build
+if [[ $# == 1 && "$1" == --portable ]]; then
+    FOCUS_LIBPQ="$(Tools/prepare-libpq --server)"
+    export FOCUS_LIBPQ
+elif [[ $# != 0 ]]; then
+    echo "Use Tools/verify-release [--portable]" >&2
+    exit 2
+fi
+unset FOCUS_TEST_PG_BIN
+if [[ -n "${FOCUS_LIBPQ:-}" && -d "$FOCUS_LIBPQ/pgsql" ]]; then
+    export FOCUS_TEST_PG_BIN="$FOCUS_LIBPQ/pgsql/bin"
+fi
 probe="$(mktemp -d "$PWD/.build/verify.XXXXXXXX")"
 mkdir "$probe/docs"
 for script in Tools/{build,build-trial,check-ui,install,package,prepare-libpq,sign,swift-build,verify-release}; do
@@ -41,7 +52,22 @@ test -x "$folder/Install.command"
 if "$folder/Install.command" --unknown >/dev/null 2>&1; then echo "Unexpected installer option accepted" >&2; exit 1; fi
 staged="$("$folder/Install.command" --stage)"
 [[ "$staged" == "$folder"/.focus-verify.*/Threadbar.app ]]
-codesign --verify --strict --verbose "$staged"
+codesign --verify --deep --strict --verbose "$staged"
+result="$("$staged/Contents/MacOS/Threadbar" --check-install)"
+echo "$result"
+if [[ -n "${FOCUS_TEST_PG_BIN:-}" ]]; then
+    [[ "$result" == *"bundled PostgreSQL 16"* ]]
+    test -s "$staged/Contents/Resources/PostgreSQL-LICENSE"
+    runtime="$staged/Contents/Resources/pgsql"
+    for binary in "$staged/Contents/MacOS/Threadbar" "$runtime/bin/"* "$runtime/lib/"*.dylib; do
+        codesign --verify --strict "$binary"
+        links="$(otool -L "$binary" | awk 'NR>1 {print $1}')"
+        if grep -Evq '^(/usr/lib/|/System/Library/)' <<< "$links" || LC_ALL=C grep -aqF '/Users/' "$binary"; then
+            echo "Nonportable binary: $(basename "$binary")" >&2
+            exit 1
+        fi
+    done
+fi
 cmp dist/Threadbar.app/Contents/MacOS/Threadbar "$staged/Contents/MacOS/Threadbar"
 cmp Tools/coordinator.py "$staged/Contents/Resources/coordinator.py"
 cmp Tools/week.py "$staged/Contents/Resources/week.py"

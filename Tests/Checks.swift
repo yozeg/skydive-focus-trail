@@ -481,7 +481,10 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         do { try other.start(seeds: []) } catch { locked = true }
         check(locked, "exclusive ownership")
         store.stop()
-        let again = Store(home: temp)
+        // Reopen a real Homebrew 16 fixture with the packaged server on release builds.
+        let runtime = ProcessInfo.processInfo.environment["FOCUS_TEST_PG_BIN"].map { URL(fileURLWithPath: $0) }
+        let again = Store(home: temp, tools: runtime ?? Store.postgresBin)
+        defer { again.stop() }
         try again.start(seeds: [])
         check(again.week == personalWeek, "personal week survives meetings and restart")
         check(again.saved.board == edit.saved.board && again.journal.count == 3, "PostgreSQL restart, UTF-8 and bound SQL parameters")

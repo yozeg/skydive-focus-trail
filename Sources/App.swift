@@ -6,7 +6,41 @@ enum Page: Equatable {
 }
 
 @main enum Main {
+    // Exercise the extracted app and the same runtime selection used at launch.
+    // No user-supplied paths, board, preferences, global shortcuts or model calls.
+    private static func checkInstall() throws {
+        let path = URL(fileURLWithPath: "/private/tmp/ft-check-\(UUID().uuidString)")
+        let fm = FileManager.default
+        try fm.createDirectory(at: path, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer {
+            if !fm.fileExists(atPath: path.appendingPathComponent("pg16/postmaster.pid").path) {
+                try? fm.removeItem(at: path)
+            }
+        }
+        let first = Store(home: path)
+        defer { first.stop() }
+        try first.start(seeds: [Seed(title: "Installation check", phase: .focus, note: "", snapshot: nil)])
+        first.stop()
+        let next = Store(home: path)
+        defer { next.stop() }
+        try next.start(seeds: [])
+        guard next.saved.board.current?.title == "Installation check" else {
+            throw Problem("Could not restore the sample task.")
+        }
+        next.stop()
+        guard !fm.fileExists(atPath: path.appendingPathComponent("pg16/postmaster.pid").path) else {
+            throw Problem("The test server did not stop.")
+        }
+        let bundled = Store.postgresBin.deletingLastPathComponent().lastPathComponent == "pgsql"
+        print("Installation check passed with \(bundled ? "bundled" : "Homebrew") PostgreSQL 16.")
+    }
+
     static func main() {
+        if CommandLine.arguments.contains("--check-install") {
+            do { try checkInstall() }
+            catch { fputs("Installation check failed: \(error.localizedDescription)\n", stderr); exit(1) }
+            return
+        }
         let app = NSApplication.shared
         let owner = Driver()
         app.setActivationPolicy(.accessory)

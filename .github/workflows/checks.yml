@@ -23,4 +23,4 @@ jobs:
       - name: Install PostgreSQL 16 tools
         run: brew list --versions postgresql@16 || brew install postgresql@16
       - name: Test, build and stage without touching a live board
-        run: Tools/verify-release
+        run: Tools/verify-release --portable

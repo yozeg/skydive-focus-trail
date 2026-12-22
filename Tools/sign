@@ -36,6 +36,14 @@ links="$(otool -L "$app/Contents/MacOS/Threadbar" | awk 'NR>1 { print $1 }')"
 if grep -Evq '^(/usr/lib/|/System/Library/)' <<< "$links"; then
     die "Unexpected dynamic dependency in signed app."
 fi
+runtime="$app/Contents/Resources/pgsql"
+if [[ -d "$runtime" ]]; then
+    # PostgreSQL loads its modules at runtime. Sign the nested code first.
+    for binary in "$runtime/bin/"* "$runtime/lib/"*.dylib; do
+        codesign --force --options runtime "$timestamp" --sign "$identity" "$binary"
+        codesign --verify --strict "$binary"
+    done
+fi
 codesign --force --options runtime "$timestamp" --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 details="$(codesign -dvvv "$app" 2>&1)"

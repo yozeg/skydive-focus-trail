@@ -1,8 +1,8 @@
 # Open-source release checklist
 
-**Focus Trail for SkyDive 1.10.0 · build 13 · MIT · macOS 26+**
+**Focus Trail for SkyDive 1.10.0 · build 14 · MIT · macOS 26+**
 
-The first public distribution is source code. Build on your Mac with the [installation instructions](../README.md#install). Local packages carry an ad hoc signature. They are architecture-specific and require Homebrew PostgreSQL 16. The checklist separates local evidence from checks on GitHub and further testing with a live agent.
+[Version 1.10.0](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.10.0) includes an Apple Silicon ZIP with PostgreSQL 16.16, a SHA-256 file, an optional MCP bundle and source. The app has an ad hoc signature. Gatekeeper may block it. See [installation](../README.md#install) and [signing status](Signing.md).
 
 ## 1. Prepare the public tree
 
@@ -15,15 +15,15 @@ The first public distribution is source code. Build on your Mac with the [instal
 
 ## 2. Verify a clean build and package
 
-Run `Tools/verify-release` from the repository root. It exits on failure. Use a fresh checkout for the final run. The installer’s `--stage` option creates a fresh test directory and exits before opening the app.
+Run `Tools/verify-release --portable` from the repository root for the downloadable app. Use `Tools/verify-release` for a local Homebrew build. It exits on failure. Use a fresh checkout for the final run. The installer’s `--stage` option creates a fresh test directory and exits before opening the app.
 
-- [x] Parse shell scripts and property lists. Check five translation catalogs, 505 entries each, against English keys and placeholders. Regenerate both English instruction exports in a temporary folder and compare their contents.
+- [x] Parse shell scripts and property lists. Check five translation catalogs, 517 entries each, against English keys and placeholders. Regenerate both English instruction exports in a temporary folder and compare their contents.
 - [x] Compile Swift model and storage tests. Run 140 assertions against synthetic state and isolated PostgreSQL 16 clusters. Check transaction failure, stale updates, single ownership, restart, clear, restore and undo.
 - [x] Check the local day boundary, cancelled events and single-task privacy. Check weekly source filters, the seven-day window, private text exclusion, paused scans and a partially unavailable source. Check focus priority, stable order, matching by task, expiry and meeting isolation.
 - [x] Run 50 measured four-command batches after warmup. Fail on a dropped switch, wrong destination or incorrect note sequence. Check [performance on small and large boards](Performance.md).
 - [x] Build the release executable. Compare its deployment target with `LSMinimumSystemVersion`. Both must be `26.0`. Check the architecture, expected application identifier and signature.
 - [x] Produce a local ZIP, compute and verify SHA-256, test the archive, extract it and compare the installer, license and setup prompt. Reject an unknown installer argument.
-- [x] Stage the extracted app, verify the copied signature and compare the executable, reader, command-line client and translations. Check MCP initialization and discover 18 tools without contacting a live board.
+- [x] Stage the extracted app, verify the copied signature and compare the executable, reader, command-line client and translations. Check MCP initialization and discover 18 tools without contacting a live board. Run `--check-install` on the extracted binary to create and reopen an isolated sample board. Verify that the portable app uses its included runtime and every Mach-O component links only system libraries. Reopen a disposable Homebrew 16 board with the packaged server.
 
 ## 3. Exercise the interface on macOS
 
@@ -46,7 +46,8 @@ Use this sequence for the initial release. For later versions, preserve public h
 2. Create a single root commit for the first publication. Confirm the intended repository owner, visibility and default branch. Push only `main` to [yozeg/skydive-focus-trail](https://github.com/yozeg/skydive-focus-trail).
 3. Match the remote commit and tree to the tested copy. Check the [macOS workflow](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml) for that exact revision. The workflow uses a read-only token and a pinned checkout action. GUI tests remain local.
 4. Tag the verified source revision and check the [release list](https://github.com/yozeg/skydive-focus-trail/releases). Verify the public archive against Git and check that the README, license, setup prompt and linked screenshots open without authentication.
-5. If verification fails, hold the tag, correct the issue on a branch and rerun the failed check and its dependencies. Never upload a full working directory or a personal data backup.
+5. For an ad hoc download, label the signing limitations on the release and in the README. Attach the tested ZIP and matching `.zip.sha256` by exact filename. Keep development builds private. Download both assets without authentication, verify their bytes and repeat the installation check.
+6. If verification fails, hold the tag, correct the issue on a branch and rerun the failed check and its dependencies. Never upload a full working directory or a personal data backup.
 
 ## 5. Separate follow-up checks
 
@@ -54,12 +55,12 @@ Use this sequence for the initial release. For later versions, preserve public h
 
 - [ ] **Live SkyDive**. In a disposable workspace, try the setup prompt, read the current focus, switch twice, attach notes, trigger the return reminder and verify the receipt and restored context. Record human-visible latency and errors separately from local timing.
 - [ ] **Intel hardware**. Run the full build and UI checks on an Intel Mac before claiming tested support. Local release checks used Apple Silicon.
-- [ ] **Downloadable application**. Before distributing a ready-to-open app, check Developer ID signing, notarization and first launch on a clean Mac. Keep the Homebrew dependency visible and validate a real upgrade using disposable data.
+- [ ] **Developer ID and first launch**. Sign with Developer ID Application, notarize, staple and assess the extracted app. Check Gatekeeper and first launch on a clean Mac before claiming this level of support.
 
 ## Publish the optional MCP bridge
 
 1. Keep the app, bridge and release versions in sync. Run `Tools/package-mcp --update` when preparing a new version. Review the digest, release URL and [manifest](../server.json). Run `Tools/verify-release` on a clean checkout.
-2. Attach only `dist/skydive-focus-trail.mcpb` to the matching GitHub release alongside its source. Clearly state the local app and Python requirements. Keep development builds private.
+2. Attach `dist/skydive-focus-trail.mcpb` as a separate asset on the matching GitHub release. Clearly state the local app and Python requirements. Keep development builds private.
 3. Verify the public download against the recorded SHA-256. On the upstream repository, dispatch **Publish MCP bridge** manually from `main`. The workflow checks the downloaded bytes and authenticates to the registry with GitHub OIDC.
 4. Check the version and digest in the [public registry response](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.yozeg%2Fskydive-focus-trail/versions/latest). Use a new version for changes to a published bundle.
 

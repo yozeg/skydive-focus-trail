@@ -44,7 +44,7 @@ def build(version):
         "version": version,
         "description": DESCRIPTION,
         "long_description": (
-            "Build and start Focus Trail " + version + " on macOS 26+ first. "
+            "Install and start Focus Trail " + version + " on macOS 26+ first. "
             "This bundle runs the local Python 3 bridge over stdio. Its tools can read "
             "and change the selected board and replace the personal weekly review. "
             "Only enable it in a trusted local client. See the repository for setup."

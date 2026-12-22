@@ -4,20 +4,58 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
+if [[ $# -gt 1 || ( $# == 1 && "$1" != --server ) ]]; then
+    echo "Use Tools/prepare-libpq [--server]" >&2
+    exit 2
+fi
+source_archive="${FOCUS_PG_ARCHIVE:-}"
+if [[ -n "$source_archive" && "$source_archive" != /* ]]; then source_archive="$PWD/$source_archive"; fi
 mkdir -p .build
 root="$(mktemp -d "$PWD/.build/pq.XXXXXXXX")"
 cd "$root"
 version=16.16
 archive="postgresql-$version.tar.bz2"
 checksum=9d5cd8633043b75740d5d59749c6b7365e6aeb53c47098b1a5e80bb18f87881a
-curl --proto '=https' --proto-redir '=https' --retry 2 --max-time 180 -fsSL \
-    "https://ftp.postgresql.org/pub/source/v$version/$archive" -o "$archive"
+if [[ -n "$source_archive" ]]; then
+    cp "$source_archive" "$archive"
+else
+    curl --proto '=https' --proto-redir '=https' --retry 2 --max-time 180 -fsSL \
+        "https://ftp.postgresql.org/pub/source/v$version/$archive" -o "$archive"
+fi
 printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 -c - >&2
 tar -xjf "$archive"
 cd "postgresql-$version"
 export MACOSX_DEPLOYMENT_TARGET=26.0
-./configure --prefix="$root/prefix" --without-readline --without-zlib --without-icu --disable-nls > "$root/configure.log"
-make -j 4 -C src/interfaces/libpq > "$root/make.log"
-mkdir "$root/libpq"
+# A fixed prefix keeps the builder's home out of the client. PostgreSQL locates
+# its files relative to bin at runtime. DESTDIR keeps the install private.
+./configure --prefix=/usr/local/pgsql --without-readline --without-zlib --without-icu --disable-nls --without-ldap > "$root/configure.log"
+if [[ "${1:-}" == --server ]]; then
+    make -j 8 > "$root/make.log"
+    # Relink initdb to the static client so it never loads a system libpq.
+    make -C src/bin/initdb -W initdb.o libpq=../../interfaces/libpq/libpq.a >> "$root/make.log"
+    make install DESTDIR="$root/stage" >> "$root/make.log"
+    installed="$root/stage/usr/local/pgsql"
+    runtime="$root/libpq/pgsql"
+    mkdir -p "$runtime/bin" "$runtime/lib"
+    cp "$installed/bin/"{postgres,pg_ctl,initdb} "$runtime/bin/"
+    cp -R "$installed/share" "$runtime/"
+    for module in "$installed/lib/"*.dylib; do
+        case "$(basename "$module")" in
+            lib*|pgoutput.dylib) continue ;;
+        esac
+        cp "$module" "$runtime/lib/"
+    done
+    for binary in "$runtime/bin/"* "$runtime/lib/"*.dylib; do
+        links="$(otool -L "$binary" | awk 'NR>1 {print $1}')"
+        if grep -Evq '^(/usr/lib/|/System/Library/)' <<< "$links"; then
+            echo "External runtime dependency in $(basename "$binary")" >&2
+            exit 1
+        fi
+        codesign --force --sign - "$binary" >> "$root/make.log" 2>&1
+    done
+else
+    make -j 4 -C src/interfaces/libpq > "$root/make.log"
+fi
+mkdir -p "$root/libpq"
 cp src/interfaces/libpq/libpq.a src/common/libpgcommon_shlib.a src/port/libpgport_shlib.a COPYRIGHT "$root/libpq/"
 printf '%s\n' "$root/libpq"

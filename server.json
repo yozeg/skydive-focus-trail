@@ -22,7 +22,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/skydive-focus-trail.mcpb",
-      "fileSha256": "a5d5e823b3233679dc66be11243a8782a2d4e4faadca39981cdceb45c2023230",
+      "fileSha256": "6fcd2e65daede68d504b69c383e292462f778052c61a57b5e05f1311fd693e34",
       "transport": {
         "type": "stdio"
       }

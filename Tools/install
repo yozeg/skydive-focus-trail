@@ -24,8 +24,6 @@ check_idle() {
     fi
 }
 [[ "$(uname -s)" == Darwin && "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ]] || fail "Requires macOS 26 or later."
-[[ -x /opt/homebrew/opt/postgresql@16/bin/postgres || -x /usr/local/opt/postgresql@16/bin/postgres ]] ||
-    fail "Install PostgreSQL 16 first with brew install postgresql@16."
 check_idle
 if [[ "$(basename "$0")" == Install.command ]]; then
     source_app="$PWD/Threadbar.app"
@@ -40,9 +38,13 @@ verify_app() {
     codesign --verify --strict "$1"
 }
 verify_app "$source_app"
+[[ -x "$source_app/Contents/Resources/pgsql/bin/postgres" ||
+   -x /opt/homebrew/opt/postgresql@16/bin/postgres || -x /usr/local/opt/postgresql@16/bin/postgres ]] ||
+    fail "Use the prebuilt package or install PostgreSQL 16 with brew install postgresql@16."
 arch="$(uname -m)"
-# Xcode 26 treats every argument after -verify_arch as an architecture.
-lipo "$source_app/Contents/MacOS/Threadbar" -verify_arch "$arch" || fail "Build from source for $arch."
+# /usr/bin/file ships with macOS. Avoid invoking the Xcode lipo shim on a new Mac.
+/usr/bin/file -b "$source_app/Contents/MacOS/Threadbar" | grep -Eq "(^|[[:space:]])$arch([[:space:]]|$)" ||
+    fail "Build from source for $arch."
 if (( stage_only )); then
     applications="$(mktemp -d "$PWD/.focus-verify.XXXXXXXX")"
 else
