@@ -41,7 +41,8 @@ verify_app() {
 }
 verify_app "$source_app"
 arch="$(uname -m)"
-lipo -verify_arch "$arch" "$source_app/Contents/MacOS/Threadbar" || fail "Build from source for $arch."
+# Xcode 26 treats every argument after -verify_arch as an architecture.
+lipo "$source_app/Contents/MacOS/Threadbar" -verify_arch "$arch" || fail "Build from source for $arch."
 if (( stage_only )); then
     applications="$(mktemp -d "$PWD/.focus-verify.XXXXXXXX")"
 else
