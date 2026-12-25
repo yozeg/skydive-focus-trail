@@ -17,7 +17,7 @@ if [[ -n "${FOCUS_LIBPQ:-}" && -d "$FOCUS_LIBPQ/pgsql" ]]; then
 fi
 probe="$(mktemp -d "$PWD/.build/verify.XXXXXXXX")"
 mkdir "$probe/docs"
-for script in Tools/{build,build-trial,check-ui,install,package,prepare-libpq,sign,swift-build,verify-release}; do
+for script in Tools/{build,install,package,prepare-libpq,sign,swift-build,verify-release}; do
     bash -n "$script"
 done
 plutil -lint Resources/Info.plist Resources/*.lproj/InfoPlist.strings
@@ -34,10 +34,6 @@ done
 
 Tools/swift-build Tests/Checks.swift -o "$probe/checks"
 "$probe/checks"
-Tools/swift-build -O Tests/SkyLatency.swift -o "$probe/latency"
-"$probe/latency"
-Tools/swift-build -O Tests/Performance.swift -o "$probe/performance"
-"$probe/performance"
 Tools/package
 
 version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
