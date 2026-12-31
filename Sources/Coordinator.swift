@@ -1,6 +1,27 @@
 import AppKit
 import SwiftUI
 
+struct CodexProfile: Identifiable {
+    let id, model, tier: String
+
+    init?(_ fields: [String:Any]) {
+        guard let id = fields["id"] as? String, let model = fields["model"] as? String,
+              let tier = fields["tier"] as? String else { return nil }
+        switch (id, model, tier) {
+        case ("fast", "gpt-6.2-sol", "ultrafast"), ("standard", "gpt-6.2-sol", "standard"),
+             ("deep", "gpt-6.3-astra", "ultrafast"), ("deep", "gpt-6.3-astra", "standard"): break
+        default: return nil
+        }
+        self.id = id
+        self.model = model
+        self.tier = tier
+    }
+
+    func matches(_ msg: [String:Any]) -> Bool {
+        msg["profile"] as? String == id && msg["model"] as? String == model && msg["tier"] as? String == tier
+    }
+}
+
 // Every packet belongs to one open window and list. Board data is snapshotted
 // exactly once, on submission. Provider output is never parsed as a board edit.
 struct CodexPacket: Codable, Equatable {
@@ -10,17 +31,22 @@ struct CodexPacket: Codable, Equatable {
     var task: Int? = nil
     var fan: Int? = nil
     var ref: String? = nil
+    var profile: String? = nil
 
-    static func parse(_ text: String) throws -> Self {
+    static func parse(_ text: String, profile: String? = nil) throws -> Self {
         let raw = Data(text.utf8)
         guard raw.count <= 32000,
               let dict = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
-              Set(dict.keys).isSubset(of: ["id","q","ctx","task","fan","ref"]),
-              let p = try? JSONDecoder().decode(Self.self, from: raw),
+              Set(dict.keys).isSubset(of: ["id","q","ctx","task","fan","ref","profile"]),
+              var p = try? JSONDecoder().decode(Self.self, from: raw),
               p.id.range(of: "^[A-Za-z0-9_-]{1,40}\\z", options: .regularExpression) != nil,
               !p.q.trimmed.isEmpty, p.q.utf8.count <= 24000, (0...2).contains(p.fan ?? 0),
               ["none","focus","task","board","today","week","all"].contains(p.ctx ?? "none"),
               (p.ctx == "task") == (p.task != nil), (p.task ?? 1) > 0 else { throw Problem("packet") }
+        guard dict["profile"] == nil || p.profile != nil,
+              profile == nil || p.profile == nil || profile == p.profile else { throw Problem("tier") }
+        p.profile = p.profile ?? profile
+        if let name = p.profile, !["fast","standard","deep"].contains(name) { throw Problem("tier") }
         return p
     }
 }
@@ -37,6 +63,10 @@ struct CodexFrame: Codable {
     var workers: Int?
     var ms: Int?
     var error: String?
+    var profile: String?
+    var model: String?
+    var tier: String?
+    var taskID: Int?
     var terminal: Bool { ["done","error","cancelled"].contains(state) }
 
     var json: String {
@@ -127,6 +157,10 @@ final class CodexSession: ObservableObject {
     @Published var context = "none"
     @Published var fan = 0
     @Published var follow = false
+    @Published private(set) var availableProfiles: [CodexProfile] = []
+    @Published private(set) var profile = "fast"
+    @Published private(set) var activeModel = "gpt-6.2-sol"
+    @Published private(set) var activeTier = "ultrafast"
     private(set) var sentAt: Date?
     var busy: Bool { active != nil }
     var open: Bool { pipe != nil }
@@ -136,9 +170,29 @@ final class CodexSession: ObservableObject {
     var index: Int { exchanges.firstIndex(where: { $0.input.id == shown?.id }) ?? -1 }
     var count: Int { exchanges.count }
     var activeID: String? { active }
+    var stripSummary: String? {
+        if busy { return "Codex…" }
+        guard let done = exchanges.last(where: { $0.frame.state == "done" && !$0.frame.ack }) else { return nil }
+        return done.frame.taskID.map { "Codex · #\($0)" } ?? "Codex ✓"
+    }
+    var label: String {
+        connection == "ready" ? "Codex · \(activeModel) · \(activeTier) · \(profile)" : "Codex"
+    }
     var status: String {
         if let issue { return "{\"error\":\"\(issue)\"}" }
         return "{\"link\":\"\(connection)\",\"n\":\(count)}"
+    }
+
+    func choose(_ choice: CodexProfile) {
+        profile = choice.id
+        activeModel = choice.model
+        activeTier = choice.tier
+        owner?.objectWillChange.send()
+    }
+
+    private func resolve(_ packet: CodexPacket) -> CodexProfile? {
+        guard let name = packet.profile else { return availableProfiles.first }
+        return availableProfiles.first { $0.id == name }
     }
 
     func begin() {
@@ -171,7 +225,9 @@ final class CodexSession: ObservableObject {
         context = "none"
         follow = false
         fan = 0
+        availableProfiles = []
         connection = "off"
+        owner?.objectWillChange.send()
     }
 
     private func timeout(_ seconds: Double) {
@@ -187,28 +243,51 @@ final class CodexSession: ObservableObject {
         pipe?.stop()
         pipe = nil
         pending = nil
+        availableProfiles = []
         connection = "off"
         issue = code
+        owner?.objectWillChange.send()
     }
 
     private func handle(_ msg: [String:Any]) {
         guard let state = msg["state"] as? String else { fail("protocol"); return }
         if state == "ready" {
-            guard connection == "boot", msg["model"] as? String == "gpt-6.2-sol",
-                  msg["tier"] as? String == "ultrafast" else { fail("tier"); return }
+            guard connection == "boot", let rows = msg["profiles"] as? [[String:Any]] else { fail("tier"); return }
+            let profiles = rows.compactMap(CodexProfile.init)
+            guard let initial = profiles.first, initial.matches(msg),
+                  Set(profiles.map(\.id)).count == rows.count else { fail("tier"); return }
             deadline?.cancel()
+            availableProfiles = profiles
             connection = "ready"
-            if let pending { self.pending = nil; pipe?.send(pending); timeout(135) }
+            choose(initial)
+            if let pending, let queued = exchanges.first(where: { $0.input.id == active }) {
+                guard let choice = resolve(queued.input) else { update("error", ["error":"tier"]); return }
+                choose(choice)
+                self.pending = nil
+                pipe?.send(pending)
+                timeout(135)
+            }
             return
         }
         guard let id = msg["id"] as? String else { fail(msg["error"] as? String ?? "protocol"); return }
         guard active == id else { return }
+        if state == "steer_failed" {
+            issue = msg["error"] as? String ?? "steer_failed"
+            objectWillChange.send()
+            return
+        }
         update(state, msg)
     }
 
     private func update(_ state: String, _ msg: [String:Any]) {
         guard let id = active, let i = exchanges.firstIndex(where: { $0.input.id == id }) else { return }
         var frame = exchanges[i].frame
+        if state == "running" || state == "done" {
+            guard let choice = resolve(exchanges[i].input), choice.matches(msg) else { fail("tier"); return }
+            frame.profile = choice.id
+            frame.model = choice.model
+            frame.tier = choice.tier
+        }
         frame.state = state
         frame.seq += 1
         frame.data = msg["data"] as? String
@@ -225,19 +304,30 @@ final class CodexSession: ObservableObject {
         exchanges[i].frame = frame
         if selected?.id == id { selected = frame }
         else { objectWillChange.send() }
+        owner?.objectWillChange.send()
     }
 
-    @discardableResult func exchange(_ method: String, _ text: String) throws -> CodexFrame {
-        guard let owner, owner.ready, !owner.privacyCover, owner.dialog == nil,
-              owner.codexWindow?.isVisible == true else { throw Problem("open_codex") }
+    @discardableResult func exchange(_ method: String, _ text: String, steer: String? = nil) throws -> CodexFrame {
+        try exchange(Request(method: method, text: text, steer: steer))
+    }
+
+    func exchange(_ req: Request) throws -> CodexFrame {
+        guard let owner, owner.ready, !owner.privacyCover, owner.dialog == nil, open else { throw Problem("open_codex") }
+        let method = req.method, text = req.text ?? ""
         if method != "codex-send" {
             guard let i = exchanges.firstIndex(where: { $0.input.id == text }) else { throw Problem("unknown_id") }
             switch method {
             case "codex-read": break
+            case "codex-steer":
+                guard active == text, pending == nil, let steer = req.steer,
+                      !steer.trimmed.isEmpty, steer.utf8.count <= 4000 else { throw Problem("steer_failed") }
+                pipe?.send(try JSONSerialization.data(withJSONObject: ["op":"steer", "id":text, "text":steer]))
             case "codex-ack":
                 guard exchanges[i].frame.terminal else { throw Problem("pending") }
                 exchanges[i].frame.ack = true
                 if selected?.id == text { selected = exchanges[i].frame }
+                else { objectWillChange.send() }
+                owner.objectWillChange.send()
             case "codex-cancel":
                 if active == text {
                     if pending == nil {
@@ -249,7 +339,7 @@ final class CodexSession: ObservableObject {
             }
             return exchanges[i].frame
         }
-        let packet = try CodexPacket.parse(text)
+        let packet = try CodexPacket.parse(text, profile:req.profile)
         if let existing = exchanges.first(where: { $0.input.id == packet.id }) {
             guard packet == existing.input else { throw Problem("id_conflict") }
             return existing.frame
@@ -258,7 +348,10 @@ final class CodexSession: ObservableObject {
         guard let channel = pipe else { throw Problem("offline") }
         guard !busy else { throw Problem("busy") }
         guard seen.count < 2048 else { throw Problem("restart") }
+        let choice = resolve(packet)
+        guard connection == "boot" || choice != nil else { throw Problem("tier") }
         var object: [String:Any] = ["id":packet.id, "q":packet.q, "fan":packet.fan ?? 0]
+        if let name = packet.profile { object["profile"] = name }
         if let ref = packet.ref {
             guard let prior = exchanges.first(where: { $0.input.id == ref }), prior.frame.state == "done" else {
                 throw Problem("ref")
@@ -276,15 +369,33 @@ final class CodexSession: ObservableObject {
         seen.insert(packet.id)
         active = packet.id
         sentAt = Date()
-        let frame = CodexFrame(id:packet.id, state:"accepted", rev:owner.revision)
+        let frame = CodexFrame(id:packet.id, state:"accepted", rev:owner.revision,
+                               profile:choice?.id ?? packet.profile, model:choice?.model, tier:choice?.tier,
+                               taskID:packet.task ?? ((packet.ctx ?? "none") == "none" ? nil : owner.board.current?.id))
         exchanges.append(Exchange(input:packet, frame:frame))
         follow = false
         selected = frame
         frozen = nil
         issue = nil
+        if let choice { choose(choice) }
+        else { owner.objectWillChange.send() }
         if connection == "ready" { channel.send(payload); timeout(135) }
         else { pending = payload }
         return frame
+    }
+
+    func steer(_ text: String) throws -> CodexFrame {
+        guard let id = active else { throw Problem("steer_failed") }
+        return try exchange("codex-steer", id, steer:text)
+    }
+
+    func steerDraft() {
+        do {
+            selected = try steer(draft)
+            frozen = nil
+            draft = ""
+            issue = nil
+        } catch { issue = error.localizedDescription }
     }
 
     func select(_ delta: Int) {
@@ -297,14 +408,15 @@ final class CodexSession: ObservableObject {
     }
 
     func submit() {
+        let text = draft.trimmed
+        guard !text.isEmpty else { return }
+        if busy { steerDraft(); return }
         do {
-            let text = draft.trimmed
-            guard !text.isEmpty else { return }
             var raw = text
             if !text.hasPrefix("{") {
                 guard !follow || shown?.state == "done" else { throw Problem("ref") }
                 let p = CodexPacket(id:String(UUID().uuidString.prefix(8)), q:text, ctx:context, fan:fan,
-                                    ref:follow ? shown?.id : nil)
+                                    ref:follow ? shown?.id : nil, profile:connection == "ready" ? profile : nil)
                 raw = String(decoding:try JSONEncoder().encode(p), as: UTF8.self)
             }
             let frame = try exchange("codex-send", raw)

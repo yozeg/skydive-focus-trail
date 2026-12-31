@@ -339,7 +339,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         if NSApp.currentEvent?.type == .rightMouseUp, let button = status.button {
             let menu = NSMenu()
             for (text, action) in [(tr("Capture a thought"), #selector(quickInput)),
-                                   ("Codex · Ultrafast", #selector(openCodex)),
+                                   (codex.label, #selector(openCodex)),
                                    (board.isMeeting ? tr("Meeting recap") : tr("Meeting"), #selector(meetingHub)),
                                    (tr("Weekly brief"), #selector(openWeek)),
                                    (tr("Sessions"), #selector(openSessions)),
@@ -400,7 +400,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         if !programmaticMove && panel != nil { layout() }
     }
     func show() { guard !showCoverIfNeeded() else { return }; closeGuide(restore: false); if compact { compact = false }; layout(); panel.orderFrontRegardless() }
-    func hide() { closeCodex(); closeGuide(restore: false); dialog = nil; leaveInput(keepVisible: false); panel.orderOut(nil) }
+    func hide() { hideCodex(); closeGuide(restore: false); dialog = nil; leaveInput(keepVisible: false); panel.orderOut(nil) }
     func shrink() { leaveInput(); compact.toggle(); layout() }
     func navigate(_ view: Page) {
         if page == .meeting && view != .meeting {
@@ -1092,8 +1092,8 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
             guard !privacyCover else { throw Problem(tr("Your personal list is hidden while sharing.")) }
             if let id = req.id, !board.items.contains(where: { $0.id == id }) { throw Problem(tr("Task #{0} does not exist.", id)) }
             reply.context = board.handoff(task: req.id, weekly: store.week, journal: events)
-        case "codex-send", "codex-read", "codex-cancel", "codex-ack":
-            reply.codex = try codex.exchange(req.method, req.text ?? "")
+        case "codex-send", "codex-read", "codex-cancel", "codex-ack", "codex-steer":
+            reply.codex = try codex.exchange(req)
             return reply
         case "status": break
         case "stats":

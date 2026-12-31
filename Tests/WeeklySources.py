@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root = home / "project"
     root.mkdir()
     folder = home / ".codex/sessions/2026/12/21"
-    profile = {"sources": list(week.SOURCES), "projects": {
+    profile = {"sources": ["Codex", "Antigravity", "Antigravity CLI"], "projects": {
         "pilot": dict(aliases=["DesignTeam"], cwd=str(root), topics={"UI": ["layout"]}, reviews="pilot")
     }}
     header = dict(type="session_meta", payload=dict(cwd=str(root), source="desktop"))
@@ -71,4 +71,24 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.object(week, "reviews", return_value=[]):
         assert not week.collect(home, profile, ["pilot"], 0, end + week.SPAN + 1)["updates"]
         assert not week.collect(home, profile, ["other"], start, end)["updates"]
+
+    session = str(uuid.uuid4())
+    def claude(role, content, offset, **extra):
+        return dict(type=role, timestamp=stamp(start+offset), cwd=str(root), message=dict(content=content), **extra)
+
+    text = dict(type="text", text=secret + " layout?")
+    tool = dict(type="tool_result", content="pause " + secret)
+    transcript(home / ".claude/projects/private" / (session + ".jsonl"), [
+        dict(type="file-history-snapshot"), claude("user", "pause " + secret, 1),
+        claude("user", [tool, text], 2, sessionId=session), claude("assistant", [text], 3),
+        claude("user", "ignore", 4, isSidechain=True), claude("user", "ignore", 5, isMeta=True),
+        claude("user", [tool], 6), claude("assistant", [text, dict(type="tool_use")], 7),
+        claude("assistant", [text], 8, sessionId=str(root))])
+    value = week.collect(home, dict(sources=["Claude Code"], projects={
+        "pilot": dict(cwd=str(root), topics={"UI":["layout"]})}), ["pilot"], start, end)
+    assert value["counts"] == {"Claude Code":1} and not value["issues"]
+    assert [(d["kind"], d["at"]-start, d["topics"]) for d in value["updates"]] == [
+        ("pause", 1, []), ("question", 2, ["UI"]), ("report", 3, ["UI"])]
+    assert all(d["ref"] == session for d in value["updates"])
+    assert secret not in json.dumps(value) and str(root) not in json.dumps(value)
 print("✓ local refresh · rolling window, roles, stop preservation, topics, no raw text, partial source outage")

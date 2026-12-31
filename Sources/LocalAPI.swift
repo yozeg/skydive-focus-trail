@@ -13,6 +13,8 @@ struct Request: Decodable {
     let threadID: String?
     let turnID: String?
     let subagentID: String?
+    // codex-send accepts profile here or in the packet. For codex-steer,
+    // text is the string packet ID and steer is the new input.
     let profile: String?
     let steer: String?
 

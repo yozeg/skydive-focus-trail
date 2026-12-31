@@ -19,10 +19,10 @@ final class CodexWindow: NSPanel {
         }
         return super.performKeyEquivalent(with:event)
     }
-    override func cancelOperation(_ sender: Any?) { owner?.closeCodex() }
+    override func cancelOperation(_ sender: Any?) { owner?.hideCodex() }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, event.keyCode == 53 {
-            owner?.closeCodex()
+            owner?.hideCodex()
         } else { super.sendEvent(event) }
     }
 }
@@ -81,6 +81,10 @@ extension Driver {
         codex.begin()
     }
 
+    func hideCodex() {
+        codexWindow?.orderOut(nil)
+    }
+
     func closeCodex() {
         guard let window = codexWindow else { return }
         codexWindow = nil
@@ -125,6 +129,7 @@ private struct PacketField: NSViewRepresentable {
     }
     func updateNSView(_ f: Field, context: Context) {
         if f.stringValue != session.draft { f.stringValue = session.draft }
+        f.placeholderString = session.busy ? tr("Steer Codex") : #"{"id":"a1","q":"…","ctx":"none"}"#
     }
 }
 
@@ -144,17 +149,22 @@ private struct CodexView: View {
             HStack(spacing:10) {
                 Image(systemName:"cpu").font(.system(size:18))
                 Text("Codex").font(.system(size:17,weight:.semibold))
-                Text("gpt-6.2-sol").foregroundStyle(soft)
-                Text("ULTRAFAST").font(.system(size:11,weight:.bold,design:.monospaced))
-                    .foregroundStyle(badge).padding(.horizontal,8).padding(.vertical,5)
-                    .background(badge.opacity(0.11),in:Capsule())
+                if session.connection == "ready" {
+                    Text(session.activeModel).foregroundStyle(soft)
+                    Text(session.activeTier.uppercased()).font(.system(size:11,weight:.bold,design:.monospaced))
+                        .foregroundStyle(badge).padding(.horizontal,8).padding(.vertical,5)
+                        .background(badge.opacity(0.11),in:Capsule())
+                }
                 Spacer()
                 Circle().fill(badge).frame(width:7,height:7)
                 Text(session.connection).foregroundStyle(badge).accessibilityIdentifier("threadbar.codex.connection")
             }.frame(height:29).overlay(DragArea())
-            .padding(.trailing,36)
+            .padding(.trailing,66)
             .overlay(alignment:.trailing) {
-                IconButton("xmark", tr("Close and forget this chat"), color:soft, id:"codex.close") { session.owner?.closeCodex() }
+                HStack(spacing:6) {
+                    IconButton("minus", tr("Minimize"), color:soft, id:"codex.minimize") { session.owner?.hideCodex() }
+                    IconButton("xmark", tr("Close and forget this chat"), color:soft, id:"codex.close") { session.owner?.closeCodex() }
+                }
             }
 
             HStack(spacing:7) {
@@ -225,6 +235,14 @@ private struct CodexView: View {
                 Menu {
                     ForEach(0...2,id:\.self) { n in Button("fan=\(n)") { session.fan = n } }
                 } label: { Text("fan=\(session.fan)") }.frame(width:95).accessibilityIdentifier("threadbar.codex.fan")
+                if !session.availableProfiles.isEmpty {
+                    Menu {
+                        ForEach(session.availableProfiles) { choice in
+                            Button("\(choice.id) · \(choice.model) · \(choice.tier)") { session.choose(choice) }
+                        }
+                    } label: { Text("profile=\(session.profile)") }
+                        .frame(width:150).disabled(session.busy).accessibilityIdentifier("threadbar.codex.profile")
+                }
                 IconButton("arrowshape.turn.up.left",tr("Reply to this packet"),color:session.follow ? mint : soft,
                            id:"codex.ref",selected:session.follow){session.follow.toggle()}
                     .disabled(session.shown?.state != "done")
@@ -238,11 +256,13 @@ private struct CodexView: View {
             HStack(spacing:12) {
                 Image(systemName:"chevron.right").foregroundStyle(mint)
                 PacketField(session:session).frame(height:21)
-                NativeAction(glyph:"arrow.up",label:tr("Send to Codex"),id:"codex.send",color:bg,size:16,showsTitle:false){
+                NativeAction(glyph:session.busy ? "arrow.triangle.turn.up.right.diamond" : "arrow.up",
+                             label:session.busy ? tr("Steer Codex") : tr("Send to Codex"),
+                             id:"codex.send",color:bg,size:16,showsTitle:false){
                     session.submit()
                     session.owner?.codexWindow?.makeFirstResponder(session.owner?.codexEditor)
                 }.frame(width:35,height:32).background(mint,in:RoundedRectangle(cornerRadius:9))
-                    .disabled(session.busy || !session.open || session.draft.trimmed.isEmpty)
+                    .disabled(!session.open || session.draft.trimmed.isEmpty)
             }.padding(.horizontal,10).frame(height:50).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
                 .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(mint.opacity(0.5)))
             Text(tr("Send shares the request and selected context with Codex. JSON overrides the controls."))

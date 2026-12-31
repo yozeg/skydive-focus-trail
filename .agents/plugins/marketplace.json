@@ -1,0 +1,14 @@
+{
+  "name": "focus-trail",
+  "interface": {
+    "displayName": "Focus Trail for SkyDive"
+  },
+  "plugins": [
+    {
+      "name": "focus-trail",
+      "source": { "source": "local", "path": "." },
+      "policy": { "installation": "AVAILABLE", "authentication": "NONE" },
+      "category": "Productivity"
+    }
+  ]
+}

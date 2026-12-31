@@ -130,7 +130,7 @@ Choose the file ending in `-Notarized.zip`. It contains the Developer ID signed 
 2. Extract the ZIP. Save drafts and quit the old copy before updating. In Finder press **Shift+Cmd+H**, open **Applications** (create it if needed) and move `Threadbar.app` there. Open the app. Leave the data folder in place.
 3. Click the Focus Trail menu bar icon or press **Ctrl+Shift+Space**. Use **Ctrl+Shift+S** for the Sky editor.
 
-Optional integrations use `/usr/bin/python3` for the CLI, MCP, local weekly refresh and the [Codex coordinator](docs/Codex.md). Codex also needs a signed-in CLI with access to Ultrafast. You can track tasks without connecting an account.
+Optional integrations use `/usr/bin/python3` for the CLI, MCP, local weekly refresh and the [Codex coordinator](docs/Codex.md). Codex needs a signed-in CLI with a supported profile. You can track tasks without connecting an account.
 
 ### Build on your Mac
 
@@ -312,7 +312,7 @@ Use the same commands in quick input, Sky, the settings field or the local `run`
 
 ## Codex coordinator
 
-From the panel or compact strip, press **Codex**. Send one JSON line to a local Codex app-server connected to your signed-in account. With an eligible GPT-6.2 Sol account the coordinator uses Ultrafast. The default sends just your question. Include the current focus explicitly or opt into up to two parallel workers. Replies stay available by ID. The lightning button previews proposed edits in Sky.
+From the panel or compact strip, press **Codex**. Version 1.11.0 shows available GPT-6.2 Sol and GPT-6.3 Astra profiles with their service tiers. The default sends just your question. Include the current focus explicitly or opt into up to two parallel workers. Type during a turn to steer it. Escape and Minimize keep the session accessible to local clients. Click × to close and forget it. The lightning button previews proposed edits in Sky.
 
 ```json
 {"id":"a1","q":"What is the next check?","ctx":"focus"}
@@ -334,7 +334,7 @@ This adds the operating instructions to the agents you choose. The Mac app and t
 
 ## MCP bundle
 
-[Download the 1.10.0 MCP bundle](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/skydive-focus-trail.mcpb) for all 18 tools, including Codex send, read, acknowledge and cancel. You can also use the installed CLI or `Tools/threadbar --mcp`. Verify the version in the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=skydive-focus-trail). To build the Python bundle locally run `Tools/package-mcp`. It writes `dist/skydive-focus-trail.mcpb` and checks its digest against [server.json](server.json).
+Use the [1.10.0 MCP bundle](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/skydive-focus-trail.mcpb) with the 1.10.0 app. The 1.11.0 bridge in this checkout offers 20 tools and six read-only resources. Use the matching installed CLI or `Tools/threadbar --mcp`. Verify the version in the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=skydive-focus-trail). To build the Python bundle locally run `Tools/package-mcp`. It writes `dist/skydive-focus-trail.mcpb` and checks its digest against [server.json](server.json).
 
 The bundle contains the [Python bridge](Tools/threadbar), its manifest, an icon and the MIT license. It requires `/usr/bin/python3` and a matching running app on the same Mac. Enable it only in a trusted client. Tools can read notes, change tasks, replace a weekly review and ask Codex while the chat is open. Your client may forward results to its model provider.
 
@@ -348,6 +348,7 @@ client="$HOME/Applications/Threadbar.app/Contents/Resources/threadbarctl"
 "$client" settings
 "$client" rules
 "$client" instructions
+"$client" resume
 "$client" state
 "$client" context
 "$client" today
@@ -361,7 +362,7 @@ To make a change use `"$client" run ';theme paper; width 520'`. To write a task 
 
 The personal `week` endpoint returns the reviewed brief, update signals and refresh status. `week-import` replaces the reviewed set. `week-refresh` schedules an immediate local read. The review and local settings stay outside the reusable instructions. See [Weekly brief](docs/Weekly.md) for the JSON schema and examples.
 
-A client sends one UTF-8 JSON line ending in LF per connection to `~/Library/Application Support/Threadbar/control.sock`. The request limit is 65,536 bytes. For example, `{"method":"settings"}` returns `ok`, `appearance` and `styleCommand` alongside status. A failure returns `ok: false` and `error`. The `run` method takes `text`. The `batch` method accepts newline-separated task commands. Successful writes include a receipt and revision. Check `duplicate`, `receiptRevision`, `applied` and `changedIDs` when retrying. The in-process retry window lasts eight seconds. Clearing cannot be confirmed through this API.
+A client sends one UTF-8 JSON line ending in LF per connection to `~/Library/Application Support/Threadbar/control.sock`. The request limit is 65,536 bytes. For example, `{"method":"settings"}` returns `ok`, `appearance` and `styleCommand` alongside status. A failure returns `ok: false` and `error`. The `run` method takes `text`. The `batch` method accepts newline-separated task commands. For task edits use a unique `op` and the current revision as `expectedRev`. Retry identical requests with the same `op`. Check `duplicate`, `receiptRevision`, `applied` and `changedIDs`. Without an operation ID the in-process retry window lasts eight seconds. Clearing cannot be confirmed through this API.
 
 For clients supporting MCP over stdio, use the same client with `--mcp`. For example, to register it with Codex for the current user, run the following once.
 
@@ -376,12 +377,12 @@ A compatible agent can make one read at startup and write only when something ch
 
 | Purpose | MCP tools | Effect |
 | --- | --- | --- |
-| Resume | `threadbar_context`, `threadbar_today`, `threadbar_week` | Read the handoff, recent personal activity or full review |
+| Resume | `threadbar_resume`, `threadbar_context`, `threadbar_today`, `threadbar_week` | Read a compact resume card, the handoff, recent personal activity or full review |
 | Track work | `threadbar_run`, `threadbar_batch` | Save task changes and notes. These populate Today automatically. |
 | Update the brief | `threadbar_week_import` | Replace the entire reviewed set with a validated object. Read first and retain still-relevant cards. |
 | Check local sources | `threadbar_week_refresh` | Request an asynchronous check of configured sources. Poll `threadbar_week` until `refreshing` is false. |
 | Inspect the list | `threadbar_state`, `threadbar_history`, `threadbar_stats`, `threadbar_summary` | Read current tasks, events, durations or the meeting recap |
-| Coordinate | `threadbar_codex_send`, `threadbar_codex_read`, `threadbar_codex_ack`, `threadbar_codex_cancel` | Use the open [Codex chat](docs/Codex.md) by packet ID |
+| Coordinate | `threadbar_codex_send`, `threadbar_codex_read`, `threadbar_codex_steer`, `threadbar_codex_ack`, `threadbar_codex_cancel` | Use the open [Codex chat](docs/Codex.md) by packet ID |
 | Learn the controls | `threadbar_instructions`, `threadbar_rules`, `threadbar_settings` | Read the guide, reusable rules or appearance |
 
 See [MCP requests and privacy boundaries](docs/Weekly.md#populate-the-brief-through-mcp) for a complete example. The 1.8.1 MCP bridge exposed task updates and the combined handoff. The four dedicated day and week tools require version 1.9.0 or later of both the app and client.

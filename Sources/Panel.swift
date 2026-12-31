@@ -158,7 +158,7 @@ struct PanelView: View {
                                 id: "strip.lost", color: .coral, bold: true)
                 }
                 Spacer(minLength: 0)
-                IconButton("cpu", "Codex · Ultrafast", color:.mintAccent, id:"codex") { app.openCodex() }
+                IconButton("cpu", app.codex.label, color:.mintAccent, id:"codex") { app.openCodex() }
                 IconButton("bolt.fill", tr("Sky input · ") + app.skyKeys, color: .mintAccent, id: "sky.toggle") { app.activateSky() }
                 IconButton("person.2.fill", app.board.isMeeting ? tr("Meeting recap") : tr("Meeting"), id: "meeting") { app.meetingHub() }
                 if !app.board.isMeeting {
@@ -413,7 +413,7 @@ struct PanelView: View {
                 app.openCodex()
             }.frame(width:75, height:28)
                 .background(Color.mintAccent.opacity(0.10), in:RoundedRectangle(cornerRadius:8))
-                .help("Codex · Ultrafast")
+                .help(app.codex.label)
             NativeAction(glyph: "doc.on.clipboard", label: tr("Context"), id: "context", color: .panelText, size: 12.5) {
                 app.copyContext()
             }.frame(width: app.hasDraft && !app.skyMode ? 78 : 98, height: 28)

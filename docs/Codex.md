@@ -1,6 +1,6 @@
 # Codex coordinator
 
-Click **Codex** beside **Sky** and **Context**, or the CPU icon in the compact strip. The input has focus immediately. Paste a single JSON object and press Return. Plain text is also accepted with the visible context and worker settings. An explicit JSON packet supplies its own settings. The two editors keep separate drafts.
+Click **Codex** beside **Sky** and **Context**, or the CPU icon in the compact strip. Paste a single JSON object and press Return. Plain text uses the visible context, worker and profile settings. An explicit JSON packet supplies its own settings. During a run, Return sends the text as steering input to the active turn. The two editors keep separate drafts.
 
 ![Focus Trail coordinator on a synthetic task](Codex.png)
 
@@ -24,18 +24,20 @@ Click the lightning bolt on an authorized result to preview supported commands i
 | `q` | Required. Request in any language, up to 24,000 UTF-8 bytes. |
 | `ctx` | Optional. Defaults to `none`. `focus` selects the current task. `task` requires an integer `task` number. `board` selects the open list. `today`, `week` and `all` select today's activity, the reviewed brief, or the full handoff. Personal time ranges are unavailable in meetings. |
 | `ref` | Optional ID of a completed answer in this chat. |
+| `profile` | Optional. Choose `fast`, `standard` or `deep`. The menu shows the profiles available to your account. See [Account and privacy](#account-and-privacy). |
 | `fan` | 0 by default. 1 or 2 allows the coordinator to ask that many independent Codex workers for help. Workers cannot recurse. Two workers plus coordination and synthesis use up to four turns. |
 
-A follow-up may include information from the referenced answer even when `ctx` is `none`. Changing lists, clearing the board, hiding the app, quitting or closing the chat ends this session and forgets the local packet history. No background chat opens on login. Keep unsent chat text elsewhere before closing. The task editor is independent.
+A follow-up may include information from the referenced answer even when `ctx` is `none`. **Escape, Minimize and hiding the main panel keep the session running and accessible to local clients.** Reopen Codex to see results. The × button closes the session and forgets its packet history and draft. Changing lists, clearing the board and quitting also end the session. No chat opens on login.
 
 ## MCP and CLI
 
-With the Codex panel visible, a trusted local client can bypass screen reading entirely. Use the 1.10.0 CLI from the installed application or run `Tools/threadbar --mcp` in this checkout. The 1.9.0 bundle predates these tools.
+After you open Codex, a trusted local client can use the 1.11.0 CLI from the installed application or run `Tools/threadbar --mcp` in this checkout. The API cannot open a session.
 
 | MCP tool | Arguments | CLI |
 | --- | --- | --- |
 | `threadbar_codex_send` | The input object above | `codex-send '{"id":"a1","q":"Compare two options","fan":2}'` |
 | `threadbar_codex_read` | `{"id":"a1"}` | `codex-read a1` |
+| `threadbar_codex_steer` | `{"id":"a1","text":"Keep it short"}` | `codex-steer a1 'Keep it short'` |
 | `threadbar_codex_cancel` | `{"id":"a1"}` | `codex-cancel a1` |
 | `threadbar_codex_ack` | `{"id":"a1"}` | `codex-ack a1` |
 
@@ -45,7 +47,15 @@ One request runs at a time. The same ID and packet return the existing state. A 
 
 ## Account and privacy
 
-Use a recent signed-in Codex CLI with the `app-server` protocol, GPT-6.2 Sol and the Ultrafast service tier. Check `codex --version` and `codex login status` in Terminal. The app checks standard local installation paths, including `~/.local/bin/codex` and Homebrew. A missing CLI, unavailable tier or isolation failure stops requests. Reconnect using the retry icon. There is no silent fallback to another model.
+Use a recent signed-in Codex CLI with the `app-server` protocol. Check `codex --version` and `codex login status` in Terminal. The app checks standard local installation paths, including `~/.local/bin/codex` and Homebrew.
+
+Packets without a profile use the first available option in this order. The header and profile menu show the selection, and each completed frame reports `model`, `tier` and `profile`. An unavailable explicit choice fails with `tier`.
+
+| Profile | Model | Service tier | Effort |
+| --- | --- | --- | --- |
+| `fast` | `gpt-6.2-sol` | `ultrafast` | low |
+| `standard` | `gpt-6.2-sol` | `standard` | low |
+| `deep` | `gpt-6.3-astra` | `ultrafast` when available, otherwise `standard` | medium |
 
 The [helper](../Tools/coordinator.py) uses the [Codex app-server protocol](https://developers.openai.com/codex/app-server/) over standard I/O. It verifies the tier and read-only sandbox, disables inherited MCP servers and local execution tools, and uses a temporary working directory. Workers analyze supplied material, including code as text. They do not run code, browse private services or write to your board. The host app can still use its own normal MCP commands independently.
 

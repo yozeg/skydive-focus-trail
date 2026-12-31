@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "focus-trail",
+  "version": "1.11.0",
+  "description": "Save next steps, switch tasks, resume interrupted work, and coordinate Codex from Focus Trail for SkyDive on macOS.",
+  "license": "MIT",
+  "homepage": "https://github.com/yozeg/skydive-focus-trail",
+  "repository": "https://github.com/yozeg/skydive-focus-trail",
+  "extensions": {
+    "com.openai": {
+      "displayName": "Focus Trail for SkyDive",
+      "category": "Productivity",
+      "desktopOnly": true
+    }
+  }
+}

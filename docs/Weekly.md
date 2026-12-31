@@ -85,7 +85,7 @@ An imported brief works without local monitoring. The optional reader needs `/us
 
 ```json
 {
-  "sources": ["Codex", "Antigravity", "Antigravity CLI"],
+  "sources": ["Codex", "Claude Code", "Antigravity", "Antigravity CLI"],
   "projects": {
     "design": {
       "cwd": "/absolute/path/to/one/project",
@@ -99,7 +99,9 @@ An imported brief works without local monitoring. The optional reader needs `/us
 
 Project keys match the stable IDs of reviewed cards. Exact thread IDs take priority over a unique working directory, followed by a unique alias in a user message. Choose specific aliases. Unknown projects await the next review. Use `threadbarctl week-refresh` to request a check. Poll `threadbarctl week` for `refreshing`, `refreshError` and the timestamp under `week.activity.checked`. Removing the file disables future checks. The personal reset leaves the local source settings file intact.
 
-The reader examines a bounded tail of up to 8 MiB of recent local JSONL files in Codex sessions and Antigravity desktop and CLI brain logs. It ignores agent tools and private reasoning. It skips recognized subagents and advisor sessions. It uses timestamps, source IDs, fixed event types and optionally your topic labels. Heuristic signals can miss work or misclassify a question. A new signal calls for another review. It cannot change the reviewed text or mark a task done. Counts refer to readable activity after the review cutoff within the rolling window. They are separate from the number of cards. Compressed archives, other profiles and inaccessible or unvisited web chats can be missing.
+The reader examines up to the last 8 MiB of recent local JSONL files from the sources you select. These can include Codex sessions, Claude Code projects and Antigravity desktop and CLI brain logs. It skips recognized subagents, advisor sessions, tools and private reasoning. For Claude Code, it ignores sidechains, metadata, tool results and assistant messages containing tool calls. Signals include timestamps, source IDs, fixed event types and optionally your topic labels. Transcript text, commands and working directories stay out of the signals.
+
+Heuristic signals can miss work or misclassify a question. A new signal calls for another review. It cannot change the reviewed text or mark a task done. Counts refer to readable activity after the review cutoff within the rolling window. They are separate from the number of cards. Compressed archives, other profiles and inaccessible or unvisited web chats can be missing.
 
 Optional evidence adapters use the same local profile.
 

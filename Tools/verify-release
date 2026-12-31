@@ -75,14 +75,19 @@ cmp Tools/threadbar "$staged/Contents/Resources/threadbarctl"
 diff -rq Resources/Languages "$staged/Contents/Resources/Languages"
 /usr/bin/python3 -B - "$staged/Contents/Resources/threadbarctl" "$version" <<'PY'
 import json, subprocess, sys
-payload = dict(jsonrpc='2.0', id=1, method='initialize', params={})
-listing = dict(jsonrpc='2.0', id=2, method='tools/list', params={})
-stream = "".join(json.dumps(item) + "\n" for item in (payload, listing))
+methods = ("initialize", "tools/list", "resources/list", "server/discover")
+stream = "".join(json.dumps(dict(jsonrpc="2.0", id=i, method=method, params={})) + "\n"
+                 for i, method in enumerate(methods, 1))
 reply = subprocess.check_output([sys.argv[1], "--mcp"], input=stream, text=True, timeout=10)
-init, tools = (json.loads(line)["result"] for line in reply.splitlines())
+init, tools, resources, discovery = (json.loads(line)["result"] for line in reply.splitlines())
 assert init["serverInfo"]["version"] == sys.argv[2]
+assert 0 < len(init["instructions"]) <= 512
 names = {item["name"] for item in tools["tools"]}
-assert {"threadbar_codex_" + verb for verb in ("send", "read", "ack", "cancel")} <= names
-assert len(names) == 18 and {"threadbar_today", "threadbar_week", "threadbar_week_import", "threadbar_week_refresh"} <= names
+assert {"threadbar_codex_" + verb for verb in ("send", "read", "ack", "cancel", "steer")} <= names
+assert len(names) == 20 and {"threadbar_resume", "threadbar_today", "threadbar_week", "threadbar_week_import", "threadbar_week_refresh"} <= names
+assert {r["uri"] for r in resources["resources"]} == {
+    "threadbar://" + key for key in ("state", "resume", "context", "today", "week", "rules")}
+assert discovery["tools"] == tools["tools"] and discovery["resources"] == resources["resources"]
+assert discovery["extensions"]["io.modelcontextprotocol/tasks"]["supported"] is True
 PY
 echo "Verified $name including an isolated staged install."

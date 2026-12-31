@@ -17,6 +17,7 @@ SPAN = 7 * 86400
 TAIL = 8 * 1024 * 1024
 SOURCES = {
     "Codex": ".codex/sessions/*/*/*/rollout-*.jsonl",
+    "Claude Code": ".claude/projects/*/*.jsonl",
     "Antigravity": ".gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl",
     "Antigravity CLI": ".gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl",
 }
@@ -46,6 +47,21 @@ def item(source, o):
         if user and s.startswith(("# Files mentioned", "# Files pasted", "# Response annotations")):
             s = s.partition("## My request:")[2]
         stamp = o.get("timestamp")
+    elif source == "Claude Code":
+        role = o.get("type")
+        if o.get("isSidechain") or o.get("isMeta") or role not in ("user", "assistant"):
+            return
+        user = role == "user"
+        content = o.get("message", {}).get("content")
+        if user and isinstance(content, str):
+            s = content
+        elif isinstance(content, list):
+            if not user and any(t.get("type") == "tool_use" for t in content):
+                return
+            s = " ".join(t.get("text", "") for t in content if t.get("type") == "text")
+        else:
+            return
+        stamp = o.get("timestamp")
     else:
         user = o.get("type") == "USER_INPUT" and o.get("source") == "USER_EXPLICIT"
         if not user and (o.get("type") != "PLANNER_RESPONSE" or o.get("source") != "MODEL" or o.get("tool_calls")):
@@ -70,13 +86,22 @@ def intent(s):
     return "question" if s.rstrip().endswith("?") else "request"
 
 
+def project_for(projects, ref, cwd):
+    matches = [k for k, v in projects.items() if ref in v.get("threads", [])]
+    if not matches and cwd:
+        matches = [k for k, v in projects.items() if v.get("cwd") == cwd]
+    return matches[0] if len(matches) == 1 else None
+
+
 def scan(path, source, projects, since, now):
     codex = source == "Codex"
-    ref = path.stem[-36:] if codex else path.parents[2].name
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", ref):
+    claude = source == "Claude Code"
+    ref = path.stem if claude else path.stem[-36:] if codex else path.parents[2].name
+    if not claude and not re.fullmatch(r"[0-9a-fA-F-]{36}", ref):
         return
     with path.open("rb") as f:
-        head = json.loads(f.readline(2_000_000))
+        # Claude files can start with unrelated metadata. Only bind eligible messages.
+        head = None if claude else json.loads(f.readline(2_000_000))
         cwd = ""
         if codex:
             p = head.get("payload", {})
@@ -84,14 +109,11 @@ def scan(path, source, projects, since, now):
                     or p.get("parent_thread_id") or p.get("thread_source") not in (None, "user")):
                 return
             cwd = p.get("cwd") or ""
-        else:
+        elif not claude:
             first = item(source, head)
             if first and first[2].lower().startswith(("you are an independent", "independent read-only")):
                 return
-        matches = [k for k, v in projects.items() if ref in v.get("threads", [])]
-        if not matches and cwd:
-            matches = [k for k, v in projects.items() if v.get("cwd") == cwd]
-        bound = matches[0] if len(matches) == 1 else None
+        bound = None if claude else project_for(projects, ref, cwd)
         size = os.fstat(f.fileno()).st_size
         f.seek(max(0, size - TAIL))
         if size > TAIL:
@@ -101,11 +123,21 @@ def scan(path, source, projects, since, now):
             if not row.endswith(b"\n") or len(row) > 2_000_000:
                 continue
             try:
-                msg = item(source, json.loads(row))
+                o = json.loads(row)
+                msg = item(source, o)
             except (AttributeError, TypeError, ValueError):
                 continue
             if not msg:
                 continue
+            if claude:
+                session = o.get("sessionId") or path.stem
+                if not isinstance(session, str) or not re.fullmatch(
+                        r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", session, re.I):
+                    continue
+                directory = o.get("cwd") or ""
+                if session != ref or (directory and directory != cwd) or not bound:
+                    ref, cwd = session, directory
+                    bound = project_for(projects, ref, cwd)
             t, user, s = msg
             if user and s.lower().startswith(("you are an independent", "independent read-only", "read and execute the complete repository")):
                 return

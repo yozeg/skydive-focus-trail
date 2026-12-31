@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "threadbar": {
+      "type": "stdio",
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "exec /usr/bin/python3 -I -B \"$HOME/Applications/Threadbar.app/Contents/Resources/threadbarctl\" --mcp"
+      ]
+    }
+  }
+}

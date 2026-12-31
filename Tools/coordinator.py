@@ -11,9 +11,13 @@ import sys
 import tempfile
 import time
 
-MODEL = "gpt-6.2-sol"
-TIER = "ultrafast"
-VERSION = "1.10.0"
+VERSION = "1.11.0"
+# Preference order for packets that omit profile. An explicit choice is binding.
+PROFILES = {
+    "fast": dict(model="gpt-6.2-sol", tier="ultrafast", effort="low"),
+    "standard": dict(model="gpt-6.2-sol", tier=None, effort="low"),
+    "deep": dict(model="gpt-6.3-astra", tier="ultrafast", effort="medium"),
+}
 # Only explicit answers and proposed tracker edits cross the bridge. No reasoning events.
 SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["a", "ops", "jobs"],
@@ -50,8 +54,42 @@ def emit(**data):
     print(pack(data), flush=True)
 
 
+def available_profiles(models):
+    available = {}
+    for name, spec in PROFILES.items():
+        matches = [m for m in models if m.get("model") == spec["model"]]
+        if not matches:
+            continue
+        tier = spec["tier"]
+        if tier and not any((t.get("id") if isinstance(t, dict) else t) == tier
+                            for m in matches for t in m.get("serviceTiers") or []):
+            if name != "deep":
+                continue
+            tier = None
+        available[name] = dict(spec, id=name, tier=tier)
+    return available
+
+
+def identity(profile):
+    return dict(profile=profile["id"], model=profile["model"], tier=profile["tier"] or "standard")
+
+
+def model_options(profile):
+    options = {"model": profile["model"]}
+    if profile["tier"] is not None:
+        options["serviceTier"] = profile["tier"]
+    return options
+
+
 class Fault(Exception):
     """Short stable codes only. Never forward raw provider diagnostics or account fields."""
+
+
+def verify_model(result, profile):
+    tier = result.get("serviceTier")
+    expected = (profile["tier"],) if profile["tier"] is not None else (None, "standard")
+    if result.get("model") != profile["model"] or tier not in expected:
+        raise Fault("tier")
 
 
 def error_code(e):
@@ -82,6 +120,8 @@ class Server:
         self.serial = 0
         self.pending = {}
         self.channels = {}
+        self.profiles = {}
+        self.active_thread_id = self.active_turn_id = None
 
     async def start(self, overrides=()):
         args = [self.binary, "app-server", "--stdio"]
@@ -107,11 +147,24 @@ class Server:
             config = await self.start([f"mcp_servers.{key}.enabled=false" for key in names])
         if any(v.get("enabled", True) for v in (config.get("mcp_servers") or {}).values()):
             raise Fault("isolation")
-        if any((config.get("features") or {}).get(k) is not False for k in FEATURES_OFF):
+        if (config.get("web_search") != "disabled" or
+                any((config.get("features") or {}).get(k) is not False for k in FEATURES_OFF)):
             raise Fault("isolation")
-        models = (await self.call("model/list", limit=100))["data"]
-        if not any(m["model"] == MODEL and TIER in [t["id"] for t in m.get("serviceTiers", [])] for m in models):
+        page = await self.call("model/list", limit=100)
+        models = list(page["data"])
+        while page.get("nextCursor"):
+            page = await self.call("model/list", limit=100, cursor=page["nextCursor"])
+            models.extend(page["data"])
+        self.profiles = available_profiles(models)
+        if not self.profiles:
             raise Fault("tier")
+        self.default = next(iter(self.profiles.values()))
+
+    def profile_for(self, packet):
+        name = packet.get("profile", self.default["id"])
+        if not isinstance(name, str) or name not in self.profiles:
+            raise Fault("tier")
+        return self.profiles[name]
 
     def write(self, obj):
         if self.proc is None or self.proc.returncode is not None or self.reader.done():
@@ -171,12 +224,11 @@ class Server:
             await asyncio.gather(self.reader, return_exceptions=True)
             self.proc = None
 
-    async def prepare(self):
-        r = await self.call("thread/start", model=MODEL, serviceTier=TIER, ephemeral=True,
+    async def prepare(self, profile):
+        r = await self.call("thread/start", **model_options(profile), ephemeral=True,
                             cwd=self.root, sandbox="read-only", approvalPolicy="never",
                             baseInstructions=RULES, developerInstructions="Emit one JSON object matching the schema.")
-        if (r["model"], r.get("serviceTier")) != (MODEL, TIER):
-            raise Fault("tier")
+        verify_model(r, profile)
         if r["sandbox"]["type"] != "readOnly" or r["sandbox"].get("networkAccess") or r["approvalPolicy"] != "never":
             raise Fault("isolation")
         tid = r["thread"]["id"]
@@ -186,14 +238,29 @@ class Server:
             raise Fault("isolation")
         return tid
 
-    async def turn(self, packet, progress, prepared=None):
-        tid = prepared or await self.prepare()
+    async def steer(self, text):
+        tid, turn_id = self.active_thread_id, self.active_turn_id
+        if not tid or not turn_id or not isinstance(text, str) or not text.strip() or len(text.encode()) > 4000:
+            raise Fault("steer_failed")
+        await self.call("turn/steer", threadId=tid, expectedTurnId=turn_id,
+                        input=[{"type": "text", "text": text}])
+
+    async def turn(self, packet, progress, prepared=None, *, profile):
+        tid = prepared or await self.prepare(profile)
         q = self.channels[tid] = asyncio.Queue()
         turn_id = None
         try:
-            r = await self.call("turn/start", threadId=tid, effort="low", model=MODEL, serviceTier=TIER,
+            r = await self.call("turn/start", threadId=tid, effort=profile["effort"], **model_options(profile),
                                 input=[{"type": "text", "text": pack(packet)}], outputSchema=SCHEMA)
             turn_id = r["turn"]["id"]
+            # Some app-server versions only echo settings at thread/start.
+            # Reject any different selection at turn/start or later rerouting.
+            for result in (r, r["turn"]):
+                if "model" in result or "serviceTier" in result:
+                    verify_model(result, profile)
+            # Parallel workers must never take over the user's steering target.
+            if packet["role"] != "worker":
+                self.active_thread_id, self.active_turn_id = tid, turn_id
             parts, final = {}, ""
             while True:
                 method, data = await q.get()
@@ -221,6 +288,8 @@ class Server:
                     final = data["item"]["text"]
             return answer(final)
         finally:
+            if self.active_thread_id == tid:
+                self.active_thread_id = self.active_turn_id = None
             self.channels.pop(tid, None)
             if turn_id:
                 with contextlib.suppress(Fault, OSError):
@@ -244,7 +313,7 @@ def answer(text):
         raise Fault("format")
 
 
-async def coordinate(server, packet, ready, update):
+async def coordinate(server, packet, ready, update, *, profile):
     # One network turn on the hot path. Only an explicit fan budget allows
     # the coordinator to request additional workers, and workers cannot recurse.
     last = float("-inf")
@@ -260,7 +329,7 @@ async def coordinate(server, packet, ready, update):
     fan = packet.get("fan", 0)
     if type(fan) != int or not 0 <= fan <= 2:
         raise Fault("budget")
-    first = await server.turn(dict(shared, role="coordinator", fan=fan), stream, ready)
+    first = await server.turn(dict(shared, role="coordinator", fan=fan), stream, ready, profile=profile)
     jobs = first["jobs"]
     if len(jobs) > fan:
         raise Fault("budget")
@@ -270,7 +339,8 @@ async def coordinate(server, packet, ready, update):
         return first, 0
 
     async def worker(n, question):
-        result = await server.turn(dict(shared, role="worker", subquestion=question, fan=0), lambda _: None)
+        result = await server.turn(dict(shared, role="worker", subquestion=question, fan=0), lambda _: None,
+                                   profile=profile)
         if result["jobs"] or not result["a"]:
             raise Fault("format")
         update("joined", str(n))
@@ -285,7 +355,7 @@ async def coordinate(server, packet, ready, update):
             task.cancel()
         await asyncio.gather(*children, return_exceptions=True)
     update("merge", str(len(jobs)))
-    result = await server.turn(dict(shared, role="synthesis", answers=responses, fan=0), stream)
+    result = await server.turn(dict(shared, role="synthesis", answers=responses, fan=0), stream, profile=profile)
     if result["jobs"] or not (result["a"] or result["ops"]):
         raise Fault("format")
     return result, len(jobs)
@@ -296,38 +366,64 @@ async def run(binary, root):
     inbox = asyncio.StreamReader(limit=192*1024)
     transport, _ = await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(inbox), sys.stdin)
     server = Server(binary, root)
-    current = None
+    current = active = steering = None
     me = asyncio.current_task()
     loop.add_signal_handler(signal.SIGTERM, me.cancel)
     loop.add_signal_handler(signal.SIGINT, me.cancel)
     ready = None
 
-    async def work(req, tid):
+    async def work(req, tid, profile):
+        nonlocal steering
         rid = req["id"]
         started = time.monotonic()
 
         def update(state, data):
             emit(id=rid, state=state, data=data)
         try:
-            update("running", "")
-            reply, count = await asyncio.wait_for(coordinate(server, req, tid, update), 120)
+            emit(id=rid, state="running", **identity(profile))
+            reply, count = await asyncio.wait_for(coordinate(server, req, tid, update, profile=profile), 120)
             emit(id=rid, state="done", a=reply["a"], ops=reply["ops"], workers=count,
-                 ms=int((time.monotonic() - started)*1000))
+                 ms=int((time.monotonic() - started)*1000), **identity(profile))
         except asyncio.CancelledError:
-            emit(id=rid, state="cancelled")
+            emit(id=rid, state="cancelled", **identity(profile))
             raise
         except Exception as exc:
-            emit(id=rid, state="error", error=error_code(exc))
+            emit(id=rid, state="error", error=error_code(exc), **identity(profile))
+        finally:
+            if steering:
+                steering.cancel()
+                steering = None
+
+    async def steer(rid, text, task):
+        if task.done():
+            return
+        try:
+            await server.steer(text)
+            if not task.done():
+                emit(id=rid, state="steered", data=text[:240])
+        except (Fault, OSError, asyncio.TimeoutError, UnicodeError):
+            if not task.done():
+                emit(id=rid, state="steer_failed", error="steer_failed")
 
     try:
         await asyncio.wait_for(server.boot(), 35)
-        ready = await asyncio.wait_for(server.prepare(), 25)
-        emit(state="ready", model=MODEL, tier=TIER)
+        ready = await asyncio.wait_for(server.prepare(server.default), 25)
+        emit(state="ready", **identity(server.default),
+             profiles=[dict(id=p["id"], model=p["model"], tier=p["tier"] or "standard")
+                       for p in server.profiles.values()])
         while True:
             line = await inbox.readline()
             if not line:
                 break
             req = json.loads(line)
+            if req.get("op") == "steer":
+                if current and not current.done() and req.get("id") == active:
+                    # Keep cancellation responsive even if the provider stalls.
+                    if steering and not steering.done():
+                        emit(id=active, state="steer_failed", error="steer_failed")
+                    else:
+                        steering = asyncio.create_task(steer(active, req.get("text"), current))
+                continue
             if req.get("op") == "cancel":
                 if current and not current.done() and req["id"] == active:
                     current.cancel()
@@ -336,13 +432,21 @@ async def run(binary, root):
             if current and not current.done():
                 emit(id=req["id"], state="error", error="busy")
                 continue
+            try:
+                profile = server.profile_for(req)
+            except Fault as exc:
+                emit(id=req["id"], state="error", error=error_code(exc))
+                continue
             active = req["id"]
-            current = asyncio.create_task(work(req, ready))
-            ready = None
+            tid = None
+            if profile == server.default:
+                tid, ready = ready, None
+            current = asyncio.create_task(work(req, tid, profile))
     finally:
-        if current:
-            current.cancel()
-            await asyncio.gather(current, return_exceptions=True)
+        for task in (steering, current):
+            if task:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
         transport.close()
         await server.close()
 
