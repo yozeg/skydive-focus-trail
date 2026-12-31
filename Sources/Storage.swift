@@ -1,5 +1,15 @@
 import Foundation
 import Darwin
+import CryptoKit
+
+struct StoredReceipt: Codable, Equatable {
+    let op: String
+    let revision: Int
+    let applied: Int
+    let changedIDs: [Int]
+    let lastID: Int?
+    let receipt: String
+}
 
 enum DataHome {
     static let url = FileManager.default.homeDirectoryForCurrentUser
@@ -15,6 +25,15 @@ enum DataHome {
 }
 
 final class Store {
+    typealias OperationKey = (id: String, bodyHash: String)
+    typealias ReceiptWrite = (id: String, bodyHash: String, receipt: StoredReceipt)
+    enum WriteDecision {
+        case apply(OperationKey?)
+        case duplicate(StoredReceipt)
+        case revisionConflict(Int)
+    }
+    enum HookResult { case ignored, readOnly, applied, duplicate }
+
     private let home: URL
     private let tools: URL
     static let postgresBin: URL = {
@@ -121,6 +140,15 @@ final class Store {
             id uuid PRIMARY KEY, scope text NOT NULL, seq bigint GENERATED ALWAYS AS IDENTITY, payload jsonb NOT NULL
         );
         CREATE INDEX IF NOT EXISTS session_order ON focus_sessions(scope, seq DESC);
+        CREATE TABLE IF NOT EXISTS op_receipts (
+            scope text NOT NULL, epoch int NOT NULL, op text NOT NULL, body_hash text NOT NULL,
+            payload jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+            PRIMARY KEY (scope, epoch, op)
+        );
+        CREATE TABLE IF NOT EXISTS hook_events (
+            scope text NOT NULL, event_key text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+            PRIMARY KEY (scope, event_key)
+        );
         """)
         if let raw = try sql("SELECT payload::text FROM weekly_context WHERE id=1").first {
             // A malformed optional import must never lock the user out of the live board.
@@ -183,11 +211,12 @@ final class Store {
         }
     }
 
-    private func transaction(_ body: () throws -> Void) throws {
+    private func transaction<T>(_ body: () throws -> T) throws -> T {
         try sql("BEGIN")
         do {
-            try body()
+            let result = try body()
             try sql("COMMIT")
+            return result
         } catch {
             _ = try? sql("ROLLBACK")
             throw error
@@ -206,16 +235,23 @@ final class Store {
             throw Problem(tr("Invalid task list. No data changed."))
         }
         try next.board.validate()
-        let history = try sql("SELECT payload::text FROM \(events) ORDER BY seq DESC LIMIT 5000").map {
-            try decoder.decode(Entry.self, from: $0)
-        }
+        let history = try readEvents(events, meeting: id, limit: 5000)
         return (next, history.reversed())
+    }
+
+    // Recover scope and the actual identity cursor even for pre-1.11 JSONB.
+    private func readEvents(_ source: String, meeting: UUID?, limit: Int) throws -> [Entry] {
+        try sql("SELECT (payload || jsonb_build_object('seq', seq))::text FROM \(source) ORDER BY seq DESC LIMIT \(limit)").map {
+            var entry = try decoder.decode(Entry.self, from: $0)
+            entry.meetingID = meeting
+            return entry
+        }
     }
 
     func scopedHistory(_ id: Int, limit: Int = 5000) throws -> [Entry] {
         let condition = meetingID == nil ? "WHERE" : "AND"
-        return try sql("SELECT payload::text FROM \(eventSource) \(condition) payload->>'item' = '\(id)' ORDER BY seq DESC LIMIT \(min(5000, max(1, limit)))")
-            .map { try decoder.decode(Entry.self, from: $0) }
+        return try readEvents("\(eventSource) \(condition) payload->>'item' = '\(id)'",
+                              meeting: meetingID, limit: min(5000, max(1, limit)))
     }
 
     // Fetch the complete active meeting on demand, including cancellations beyond the UI window.
@@ -223,12 +259,15 @@ final class Store {
         guard let meetingID else { return [:] }
         let rows = try sql("""
         SELECT payload::text FROM meeting_events WHERE meeting_id = '\(meetingID.uuidString)'
-          AND (payload->>'action' IN ('Note', '\(Russian.noteAction)') OR payload->>'cancels' IS NOT NULL) ORDER BY seq
+          AND (payload->>'action' IN ('Note', 'Corrected', '\(Russian.noteAction)') OR payload->>'cancels' IS NOT NULL) ORDER BY seq
         """).map { try decoder.decode(Entry.self, from: $0) }
         let cancelled = Set(rows.compactMap(\.cancels))
+        let tasks = Dictionary(uniqueKeysWithValues: saved.board.items.map { ($0.id, $0) })
         var notes = [Int: [String]]()
         for row in rows where !cancelled.contains(row.batch) {
-            if let id = row.item, !row.detail.isEmpty { notes[id, default: []].append(row.detail) }
+            if let id = row.item, !row.detail.isEmpty, tasks[id]?.supersedes(row) == false {
+                notes[id, default: []].append(row.detail)
+            }
         }
         return notes
     }
@@ -334,16 +373,93 @@ final class Store {
         try sql(query, encoder.encode(state))
     }
 
+    // Frame fields independently so separators inside IDs or commands cannot
+    // change their boundaries. Neither request bodies nor hook IDs are stored.
+    private func digest(_ fields: [String]) throws -> String {
+        Data(SHA256.hash(data: try encoder.encode(fields))).base64EncodedString()
+    }
+
+    private struct ReceiptRow: Codable {
+        let hash: String
+        let payload: StoredReceipt
+    }
+
+    func lookupReceipt(op: String, bodyHash: String) throws -> StoredReceipt? {
+        guard let data = try sql("""
+            SELECT jsonb_build_object('hash', body_hash, 'payload', payload)::text FROM op_receipts
+            WHERE scope = '\(scope)' AND epoch = \(saved.board.epoch ?? 0) AND op = $1
+            """, Data(op.utf8)).first else { return nil }
+        let row = try decoder.decode(ReceiptRow.self, from: data)
+        guard row.hash == bodyHash else { throw Problem("op_conflict") }
+        return row.payload
+    }
+
+    // Called on the single owner's main queue, before timers, parsing or edits.
+    // A successful retry remains valid even after subsequent revisions.
+    func prepareWrite(method: String, text: String, op: String?, expectedRev: Int?) throws -> WriteDecision {
+        var key: OperationKey?
+        if let op {
+            guard op.range(of: #"^[A-Za-z0-9._:-]{1,64}\z"#, options: .regularExpression) != nil else {
+                throw Problem("invalid_op")
+            }
+            let hash = try digest([method, text])
+            if let cached = try lookupReceipt(op: op, bodyHash: hash) { return .duplicate(cached) }
+            key = (op, hash)
+        }
+        let revision = saved.revision ?? 0
+        if let expectedRev, expectedRev != revision { return .revisionConflict(revision) }
+        return .apply(key)
+    }
+
+    private func insertReceipt(_ op: ReceiptWrite, epoch: Int) throws {
+        guard op.id == op.receipt.op else { throw Problem("op_conflict") }
+        let row = ReceiptRow(hash: op.bodyHash, payload: op.receipt)
+        guard try !sql("""
+            INSERT INTO op_receipts(scope, epoch, op, body_hash, payload)
+            SELECT '\(scope)', \(epoch), body->'payload'->>'op', body->>'hash', body->'payload'
+            FROM (SELECT $1::jsonb AS body) r
+            ON CONFLICT DO NOTHING RETURNING 1
+            """, encoder.encode(row)).isEmpty else { throw Problem("op_conflict") }
+    }
+
+    func receiveHook(event: String?, id: Int?, threadID: String? = nil, turnID: String? = nil,
+                     subagentID: String? = nil, privacyCover: Bool) throws -> HookResult {
+        let badges = ["UserPromptSubmit": "Codex active", "Interrupt": "Codex interrupted", "Stop": "Codex ready",
+                      "SubagentStop": "Subagent done", "SessionEnd": "Codex finished"]
+        guard let event, event == "SessionStart" || badges[event] != nil else { throw Problem("unknown_hook_event") }
+        guard !privacyCover, !saved.board.isMeeting, let id,
+              let i = saved.board.items.firstIndex(where: { $0.id == id && $0.phase != .done }) else { return .ignored }
+        guard let badge = badges[event] else { return .readOnly }
+        let ids = [threadID ?? "", turnID ?? "", subagentID ?? ""]
+        guard ids.contains(where: { !$0.trimmed.isEmpty }) else { return .ignored }
+        let key = try digest([ids[0], ids[1], event, ids[2]])
+        var change = Change(saved, at: Date(), source: "Hook")
+        change.saved.board.items[i].hookBadge = badge
+        change.saved.board.items[i].hookUpdatedAt = change.now
+        // A badge is passive metadata. No checkpoint, WorkAction, prompt or window title.
+        var reference = change.saved.board.items[i]
+        reference.title = "#\(id)"
+        change.emit(reference, badge)
+        return try persist(change, op: nil, hookKey: key) ? .applied : .duplicate
+    }
+
     // Each list has its own temporary undo table, including older entries.
     func clearBoard() throws {
         guard !canRestoreClear else { throw Problem(tr("List already cleared.")) }
-        let empty = Saved(board: Board(members: saved.board.members, meetingID: meetingID))
+        var empty = Saved(board: Board(members: saved.board.members, meetingID: meetingID))
+        empty.board.epoch = (saved.board.epoch ?? 0) + 1
         try transaction {
             if let session { try writeSession(session.snapshot(at: Date())) }
             try sql("""
                 CREATE TEMP TABLE \(clearedTable)_stats ON COMMIT PRESERVE ROWS AS
                     SELECT * FROM focus_sessions WHERE scope = '\(scope)';
                 DELETE FROM focus_sessions WHERE scope = '\(scope)';
+                CREATE TEMP TABLE \(clearedTable)_ops ON COMMIT PRESERVE ROWS AS
+                    SELECT * FROM op_receipts WHERE scope = '\(scope)';
+                DELETE FROM op_receipts WHERE scope = '\(scope)';
+                CREATE TEMP TABLE \(clearedTable)_hooks ON COMMIT PRESERVE ROWS AS
+                    SELECT * FROM hook_events WHERE scope = '\(scope)';
+                DELETE FROM hook_events WHERE scope = '\(scope)';
                 """)
             try sql("CREATE TEMP TABLE \(clearedTable) ON COMMIT PRESERVE ROWS AS SELECT * FROM \(eventSource)")
             try sql("DELETE FROM \(eventSource)")
@@ -358,7 +474,14 @@ final class Store {
         journal = []
     }
 
-    func restoreClear() throws {
+    private func dropClearTables() throws {
+        try sql("""
+            DROP TABLE pg_temp.\(clearedTable), pg_temp.\(clearedTable)_stats,
+                       pg_temp.\(clearedTable)_ops, pg_temp.\(clearedTable)_hooks
+            """)
+    }
+
+    func restoreClear(op: OperationKey? = nil) throws {
         guard let (original, previousJournal) = beforeClear[clearedTable] else { throw Problem(tr("No clear operation to undo.")) }
         try transaction {
             if meetingID == nil, let clearedWeek { try writeWeek(clearedWeek) }
@@ -367,8 +490,15 @@ final class Store {
             try sql("""
             INSERT INTO \(table) OVERRIDING SYSTEM VALUE SELECT * FROM pg_temp.\(clearedTable) ORDER BY seq;
             INSERT INTO focus_sessions OVERRIDING SYSTEM VALUE SELECT * FROM pg_temp.\(clearedTable)_stats;
-            DROP TABLE pg_temp.\(clearedTable), pg_temp.\(clearedTable)_stats;
+            INSERT INTO op_receipts SELECT * FROM pg_temp.\(clearedTable)_ops;
+            INSERT INTO hook_events SELECT * FROM pg_temp.\(clearedTable)_hooks;
             """)
+            try dropClearTables()
+            if let op {
+                let receipt = StoredReceipt(op: op.id, revision: original.revision ?? 0, applied: 1,
+                                            changedIDs: [], lastID: nil, receipt: tr("Restored"))
+                try insertReceipt((op.id, op.bodyHash, receipt), epoch: original.board.epoch ?? 0)
+            }
         }
         if meetingID == nil { personalWeek = clearedWeek; clearedWeek = nil }
         saved = original
@@ -376,7 +506,14 @@ final class Store {
         beforeClear[clearedTable] = nil
     }
 
-    func commit(_ change: Change) throws {
+    func commit(_ change: Change, op: ReceiptWrite? = nil) throws {
+        _ = try persist(change, op: op, hookKey: nil)
+    }
+
+    private func persist(_ change: Change, op: ReceiptWrite?, hookKey: String?) throws -> Bool {
+        guard change.saved.board.epoch == saved.board.epoch, change.saved.revision == saved.revision else {
+            throw Problem("rev_conflict")
+        }
         try change.saved.board.validate()
         var updated = change.saved
         updated.revision = (saved.revision ?? 0) + 1
@@ -387,23 +524,33 @@ final class Store {
         }
         let breakAt = change.events.contains { $0.action == "Break" && $0.source == "Timer" }
             ? updated.board.current?.idleFrom : nil
-        try transaction {
+        var appended = change.events
+        let written = try transaction {
+            if let hookKey, try sql("""
+                INSERT INTO hook_events(scope, event_key) VALUES ('\(scope)', $1)
+                ON CONFLICT DO NOTHING RETURNING 1
+                """, Data(hookKey.utf8)).isEmpty { return false }
             try writePanel(updated)
-            if !change.events.isEmpty {
-                try sql("\(eventInsert) FROM jsonb_array_elements($1::jsonb)", encoder.encode(change.events))
+            if !appended.isEmpty {
+                let seqs = try sql("\(eventInsert) FROM jsonb_array_elements($1::jsonb) RETURNING seq", encoder.encode(appended))
+                for (i, seq) in seqs.enumerated() { appended[i].seq = Int(String(decoding: seq, as: UTF8.self)) }
             }
             if let tracking, !change.work.isEmpty || breakAt != nil {
                 try writeSession(tracking.snapshot(at: breakAt ?? change.now))
             }
-            if canRestoreClear { try sql("DROP TABLE pg_temp.\(clearedTable), pg_temp.\(clearedTable)_stats") }
+            if let op { try insertReceipt(op, epoch: updated.board.epoch ?? 0) }
+            if canRestoreClear { try dropClearTables() }
+            return true
         }
+        guard written else { return false }
         session = breakAt == nil ? tracking : nil
         if !change.work.isEmpty { lastSample = change.now }
         beforeClear[clearedTable] = nil
         if meetingID == nil { clearedWeek = nil }
         saved = updated
-        journal.append(contentsOf: change.events)
+        journal.append(contentsOf: appended)
         if journal.count > 5000 { journal.removeFirst(journal.count - 5000) }
+        return true
     }
 
     func stop() {

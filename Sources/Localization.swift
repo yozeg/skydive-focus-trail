@@ -95,7 +95,9 @@ extension Entry {
     var actionKey: String {
         let keys = Phase.allCases.map(\.key) + ["Lost focus", "Action undone", "New task", "Confirm assignee",
             "Shared task", "New participant", "Renamed", "Window unlinked", "Window linked",
-            "Reminder changed", "Note", "Left after a break", "Switched tasks", "Focus confirmed"]
+            "Reminder changed", "Note", "Left after a break", "Switched tasks", "Focus confirmed",
+            "Needs input", "Question cleared", "Corrected", "Rule saved", "Rule cleared",
+            "Codex active", "Codex interrupted", "Codex ready", "Subagent done", "Codex finished"]
         return keys.first { action == L10n.value($0, in:.ru) } ?? action
     }
     var displayAction: String {
@@ -112,11 +114,11 @@ extension Entry {
         return tr(actionKey)
     }
     var displaySource: String {
-        for key in ["Startup","Panel","Timer"] where source == key || source == L10n.value(key,in:.ru) { return tr(key) }
+        for key in ["Startup","Panel","Timer","Hook"] where source == key || source == L10n.value(key,in:.ru) { return tr(key) }
         return source
     }
     var displayDetail: String {
-        if actionKey == "Note" { return L10n.note(detail) }
+        if actionKey == "Note" || actionKey == "Corrected" { return L10n.note(detail) }
         if let message { return message.render(L10n.language) }
         guard action != actionKey || action.hasPrefix(L10n.value("Assigned to ",in:.ru)) else { return detail }
         return Russian.history(detail, action:actionKey) ?? detail

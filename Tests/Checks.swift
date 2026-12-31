@@ -83,6 +83,13 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
             check(rejected(input, store.saved), "reject invalid meeting edit")
         }
         try edit("#3 Current")
+        try edit("/report 2 Obsolete")
+        try edit("@2 Pending")
+        try edit("/correct 2 Approved")
+        try check(try store.meetingNotes()[2] == ["Pending", "Verified · Approved"],
+                  "a correction supersedes a meeting report across an intervening note")
+        try check(try store.receiveHook(event: "Stop", id: 1, turnID: "meeting", privacyCover: false) == .ignored,
+                  "personal hook cannot bind the same ID in a meeting")
         var time = Change(store.saved, at: epoch.addingTimeInterval(123), source: "timer")
         time.tick(idle: 0)
         try store.commit(time)
@@ -131,7 +138,13 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         check(undo.saved.board.items == before.board.items && undo.saved.board.nextID == 4 &&
               undo.events.first?.cancels == result.events.first?.batch, "single undo never recycles IDs")
         check(!b.skyContext(task: 3).contains("Call") && !b.skyContext(task: 3).contains("Compare design"), "scoped task context")
-        let denied = ["/undo", "/clear", "/reset", "/end", "/meet", "/sky", "/help", "/summary", "/context",
+        for line in [";theme paper", "/stats", "/resume", "/context", "/summary", "/clear", "/reset", "/meet Alex Sam", "/end"] {
+            for (op, rev): (String?, Int?) in [("check", nil), (nil, 0)] {
+                do { try Command.validateWriteOptions(line, op: op, expectedRev: rev); fatalError("accepted write options for \(line)") }
+                catch let error as Problem where error.errorDescription == "op_unsupported" {}
+            }
+        }
+        let denied = ["/undo", "/clear", "/reset", "/end", "/meet", "/sky", "/help", "/summary", "/context", "/resume",
                       "/by Tom no", "plain text", "@99 error", "/delay 0"]
         for input in denied {
             var probe = Change(before, at: epoch, source: "Sky")
@@ -173,6 +186,58 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         check(saved.undoDepth == 0 && rejected("/undo", saved) && saved.board.current?.note == "Note 1", "ten consecutive undos")
     }
 
+    static func returnChecks() throws {
+        var saved = Saved(), journal = [Entry]()
+        func run(_ input: String) throws {
+            var edit = Change(saved, at: Date(), source: "Panel")
+            try edit.apply(Command.parse(input))
+            saved = edit.saved
+            journal += edit.events
+        }
+        for line in ["! A", "! B", "! C", "+ B", "/rename 2 Renamed"] { try run(line) }
+        let original = saved.board
+        let card = original.resumeCard(events: journal, revision: 0)
+        check(card.back.map(\.id) == [2, 1] && card.back.last?.switchedToID == 2 &&
+              card.back.last?.switchedToTitle == "Renamed" && original.skyContext().contains("Switched to “Renamed”") &&
+              !original.skyContext(task: 1).contains("Switched to"), "duplicate titles and renames respect ID and row scope")
+        try run("/back")
+        check(saved.board.current?.id == 2 && saved.board.switchTrail?.map(\.fromID) == [1], "return pops without a reverse hop")
+        try run("/назад")
+        check(saved.board.current?.id == 1 && saved.board.switchTrail?.isEmpty == true, "second return unwinds to A")
+        try run("/undo")
+        try run("/undo")
+        check(saved.board == original && rejected("/back 3", saved), "undo restores focus and the entire trail")
+        try run("/done 2")
+        try run("/back")
+        check(saved.board.current?.id == 1 && saved.board.switchTrail?.isEmpty == true && rejected("/back 2", saved),
+              "closed hops are skipped and removed")
+        for line in ["/ask 3 /done 1", "/lesson . Keep private", "/report . Stale report", "/correct . Checked truth"] {
+            try run(line)
+        }
+        let board = saved.board
+        let resume = board.resumeCard(events: journal, revision: 1)
+        let wire = String(decoding: try JSONEncoder().encode(resume), as: UTF8.self)
+        let hidden = String(decoding: try JSONEncoder().encode(board.resumeCard(events: journal, revision: 1, hideNotes: true)), as: UTF8.self)
+        check(board.current?.id == 1 && board.current?.supersededNote == "Agent report · Stale report" &&
+              resume.focus?.fact == "Verified · Checked truth" && resume.focus?.lesson == "Keep private" &&
+              resume.questions.first?.question == "/done 1" && board.skyContext().contains("Verified · Checked truth") &&
+              !board.skyContext().contains("Stale report") && !wire.contains("Stale report") &&
+              ["Keep private", "/done 1", "Checked truth"].allSatisfy { !hidden.contains($0) },
+              "literal questions, corrections and rules preserve focus and redact superseded or hidden text")
+        var later = Change(saved, at: Date().addingTimeInterval(1), source: "Panel")
+        try later.apply(SkyBatch("/report 1 Fresh report ;; @1 Follow-up"))
+        let updated = later.saved.board
+        let history = journal + later.events
+        let changes = updated.resumeCard(events: history, revision: 2, at: later.now).changes.map(\.detail)
+        let today = updated.today(history, at: later.now)
+        check(changes.contains("Agent report · Fresh report") && !changes.contains("Agent report · Stale report") &&
+              today.contains("Fresh report") && !today.contains("Stale report"),
+              "today and resume keep reports made after a correction even after another note")
+        try run("/ask 3 -")
+        try run("/lesson . -")
+        check(saved.board.items[2].question == nil && saved.board.current?.lesson == nil, "clears remove both pinned fields")
+    }
+
     static func sessionChecks() throws {
         let temp = URL(fileURLWithPath: "/private/tmp/tb-sessions-\(UUID().uuidString)")
         let store = Store(home: temp)
@@ -186,6 +251,18 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         }
         try store.start(seeds: [])
         try edit(0, "! Write launch email ;; + Fix login")
+        let beforeHook = store.saved
+        let commands = store.session?.snapshot(at: t).totals
+        func stopHook() throws -> Store.HookResult {
+            try store.receiveHook(event: "Stop", id: 2, threadID: "thread", turnID: "turn", privacyCover: false)
+        }
+        try check(try store.receiveHook(event: "SessionStart", id: 2, privacyCover: false) == .readOnly &&
+                  store.receiveHook(event: "Stop", id: 2, turnID: "turn", privacyCover: true) == .ignored &&
+                  store.saved.revision == beforeHook.revision && stopHook() == .applied && stopHook() == .duplicate &&
+                  store.saved.revision == (beforeHook.revision ?? 0) + 1 && store.saved.board.current == beforeHook.board.current &&
+                  store.saved.board.items[1].hookBadge == "Codex ready" && store.journal.last?.source == "Hook" &&
+                  store.saved.undoDepth == beforeHook.undoDepth && store.session?.snapshot(at: t).totals == commands,
+                  "bound hook commits once without moving focus or adding work")
         try edit(10, "@1 Link to demo", source: "Panel")
         try edit(50, "#2 Check redirect")
         try edit(80, "/wait 2 >1 Add demo link")
@@ -211,7 +288,8 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         check(paused.liveID == nil && paused.summary.seconds == 230, "personal break ends at last input")
         store.stop()
         try store.start(seeds: [])
-        try check(try store.sessions().sessions == paused.sessions, "relaunch never adds offline hours")
+        try check(try stopHook() == .duplicate && store.sessions().sessions == paused.sessions,
+                  "relaunch preserves hook deduplication and never adds offline hours")
         _ = try store.startMeeting(["Alex", "Sam"])
         try edit(1600, "! Discuss release")
         try store.sample(at: at(1650), idle: 3600)
@@ -222,9 +300,13 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         try check(try store.sessions().count == 0, "confirmed clear removes scoped statistics")
         try store.restoreClear()
         let restored = try store.sessions()
-        check(restored.sessions == paused.sessions, "undo clear restores session history")
+        try check(try stopHook() == .duplicate && restored.sessions == paused.sessions,
+                  "undo clear restores session history and hook deduplication")
         do { try edit(2000, "#1 ;; /wait 10000"); fatalError("invalid batch") } catch {}
         try check(try store.sessions().sessions == restored.sessions, "failed commands add no statistics")
+        try store.clearBoard()
+        try edit(2000, "! New focus ;; + New task")
+        try check(try stopHook() == .applied, "a new board accepts the same hook key after clear")
 
         // Live report update must not double-accumulate or leak private state on wire.
         var liveRec = WorkSession(start: t)
@@ -245,12 +327,12 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         check(Set(wire.keys) == ["sessions", "totals", "count", "liveID", "summary"], "no private state in statistics API")
     }
 
-    static func dailyChecks() {
+    static func dailyChecks() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 5 * 3600 + 1800)!
         let now = Date(timeIntervalSince1970: 1_770_000_000)
         let start = calendar.startOfDay(for: now)
-        var board = Board()
+        var board = Board(nextID: 3)
         board.items = [Item(id: 1, title: "Work", phase: .focus, since: start),
                        Item(id: 2, title: "Done", phase: .done, since: start)]
         func entry(_ text: String, date: Date? = nil, task: Int = 1, action: String = "Note", cancels: UUID? = nil) -> Entry {
@@ -271,11 +353,16 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         board.members = ["Alex", "Sam"]
         board.meetingID = UUID()
         check(board.today(history, at: now, calendar: calendar).isEmpty, "no personal timeline in meetings")
+        var shared = Change(Saved(board: board), at: now, source: "Panel")
+        try shared.apply(.note(1, "Shared"))
+        let card = shared.saved.board.resumeCard(events: shared.events + history, revision: 1, at: now)
+        check(card.scope == "meeting" && card.changes.map(\.detail) == ["Shared"],
+              "meeting resume excludes personal history with the same ID")
     }
 
     static func exercise() throws {
-        dailyChecks()
-        try sessionChecks()
+        try dailyChecks()
+        try returnChecks()
         try skyAndBatchChecks()
         var saved = Saved()
         let epoch = Date(timeIntervalSince1970: 1000)
@@ -318,14 +405,22 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         check(saved.board.current?.id == 4 && saved.board.items[1].phase == .waiting, "handoff is one undo unit")
 
         // PostgreSQL persistence, exclusive lock, SQL parameter binding, rollback and clear/restore.
+        try sessionChecks()
         let temp = URL(fileURLWithPath: "/private/tmp/threadbar test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
         let store = Store(home: temp)
         defer { store.stop() }
         try store.start(seeds: [Seed(title: "First", phase: .focus, note: "", snapshot: nil)])
         var edit = Change(store.saved, at: Date(), source: "check")
-        try edit.apply(Command.parse("#1 Sample '); DROP TABLE panel; -- 🪂\nline"))
-        try store.commit(edit)
+        let body = "#1 Sample '); DROP TABLE panel; -- 🪂\nline"
+        let rev = store.saved.revision ?? 0
+        func prepare(_ db: Store, _ text: String, op: String = "check:1") throws -> Store.WriteDecision {
+            try db.prepareWrite(method: "run", text: text, op: op, expectedRev: rev)
+        }
+        guard case .apply(let key?) = try prepare(store, body) else { throw Problem("operation refused") }
+        try edit.apply(Command.parse(body))
+        let receipt = StoredReceipt(op: key.id, revision: rev + 1, applied: 1, changedIDs: [1], lastID: 1, receipt: "Recorded")
+        try store.commit(edit, op: (key.id, key.bodyHash, receipt))
         let personalWeek = try weekTests(store)
         try meetingTests(store)
         let other = Store(home: temp)
@@ -337,6 +432,18 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         let again = Store(home: temp, tools: runtime ?? Store.postgresBin)
         defer { again.stop() }
         try again.start(seeds: [])
+        guard case .duplicate(let cached) = try prepare(again, body),
+              case .revisionConflict(let current) = try prepare(again, body, op: "fresh") else {
+            throw Problem("retry or stale revision accepted")
+        }
+        do { _ = try prepare(again, body + "!"); fatalError("accepted changed operation") }
+        catch let error as Problem where error.errorDescription == "op_conflict" {}
+        var collision = Change(again.saved, at: Date(), source: "check")
+        try collision.apply(.note(1, "must roll back"))
+        do { try again.commit(collision, op: (key.id, key.bodyHash, receipt)); fatalError("overwrote receipt") }
+        catch let error as Problem where error.errorDescription == "op_conflict" {}
+        try check(try again.scopedHistory(1).count == 3 && cached == receipt && current == rev + 1,
+                  "replay precedes revision check and duplicate receipt rolls back the event")
         check(again.week == personalWeek && again.saved.board == edit.saved.board && again.journal.count == 3,
               "PostgreSQL restart, UTF-8, personal week and bound SQL parameters")
         var bad = Change(again.saved, at: Date(), source: "check")
@@ -359,14 +466,21 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
         audit.arguments = ["-XAt", "-p", "56573", "-h", temp.path, "-d", "postgres", "-c", "SELECT count(*) FROM events"]
         try again.clearBoard()
-        check(again.week == nil && again.saved.board == Board() && again.saved.previous == nil &&
+        try check(try again.lookupReceipt(op: key.id, bodyHash: key.bodyHash) == nil &&
+              again.week == nil && again.saved.board == Board(epoch: 1) && again.saved.previous == nil &&
               again.journal.isEmpty && again.canRestoreClear, "clear empties board, history and weekly data")
         var invalid = Change(again.saved, at: Date(), source: "test")
         try invalid.apply(.create("bad\0task", focus: true))
         do { try again.commit(invalid); fatalError("bad transaction committed") } catch {}
         check(again.canRestoreClear, "failed edit preserves clear undo")
-        try again.restoreClear()
-        check(again.week == personalWeek && again.saved.board == original.board &&
+        guard case .apply(let undo?) = try again.prepareWrite(method: "run", text: "/undo", op: "restore", expectedRev: nil)
+        else { throw Problem("restore operation refused") }
+        try again.restoreClear(op: undo)
+        try check(try again.lookupReceipt(op: undo.id, bodyHash: undo.bodyHash) ==
+                  StoredReceipt(op: undo.id, revision: again.saved.revision ?? 0, applied: 1, changedIDs: [], lastID: nil, receipt: "Restored"),
+                  "undo clear records one applied operation at the restored revision")
+        try check(try again.lookupReceipt(op: key.id, bodyHash: key.bodyHash) == receipt &&
+              again.week == personalWeek && again.saved.board == original.board &&
               again.saved.previous == original.previous && again.journal.map(\.id) == recent && !again.canRestoreClear,
               "undo clear restores full state, weekly data and journal order")
         let pipe = Pipe()
@@ -384,7 +498,7 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         again.stop()
         let clean = Store(home: temp)
         try clean.start(seeds: seeds)
-        check(clean.saved.board == Board() && clean.journal.isEmpty && !clean.canRestoreClear,
+        check(clean.saved.board == Board(epoch: 2) && clean.journal.isEmpty && !clean.canRestoreClear,
               "cleared state persists across restart without re-seeding")
         clean.stop()
     }

@@ -112,6 +112,38 @@ final class WindowTracker {
         return link
     }
 
+    // Only the leading document/project segment is stable. An app suffix
+    // ("… — Safari") can be shared by many unrelated windows.
+    private func sameDocument(_ title: String, as linked: String) -> Bool {
+        guard let key = linked.components(separatedBy: " — ").first?.trimmed, key.count >= 5 else { return false }
+        return title.components(separatedBy: " — ").first?.trimmed.caseInsensitiveCompare(key) == .orderedSame
+    }
+
+    func openLinkedWindow(_ link: WindowLink) -> Bool {
+        guard AXIsProcessTrusted(), !link.bundle.isEmpty, !link.title.trimmed.isEmpty else { return false }
+        typealias Match = (app: NSRunningApplication, window: AXUIElement)
+        var exact = [Match](), fallback = [Match]()
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: link.bundle) {
+            let element = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(element, 0.15)
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
+                  let windows = value as? [AXUIElement] else { continue }
+            for window in windows {
+                AXUIElementSetMessagingTimeout(window, 0.15)
+                var raw: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &raw) == .success,
+                      let title = raw as? String else { continue }
+                if title == link.title { exact.append((app, window)) }
+                else if sameDocument(title, as: link.title) { fallback.append((app, window)) }
+            }
+        }
+        let matches = exact.isEmpty ? fallback : exact
+        guard matches.count == 1, let match = matches.first,
+              AXUIElementPerformAction(match.window, kAXRaiseAction as CFString) == .success else { return false }
+        return match.app.activate(options: [])
+    }
+
     func update(_ board: Board, at now: Date) -> Int? {
         guard board.items.contains(where: { $0.window != nil }),
               let app = NSWorkspace.shared.frontmostApplication,
@@ -128,10 +160,7 @@ final class WindowTracker {
         let exact = linked.filter { $0.window == window }
         let matches = exact.isEmpty ? linked.filter { item in
             guard let title = window?.title, let old = item.window?.title else { return false }
-            // Compare stable document/project segments only in explicitly linked apps.
-            // A trailing app name ("… — Safari") is shared by unrelated windows.
-            guard let key = old.components(separatedBy: " — ").first?.trimmed, key.count >= 5 else { return false }
-            return title.components(separatedBy: " — ").first?.trimmed.caseInsensitiveCompare(key) == .orderedSame
+            return sameDocument(title, as: old)
         } : exact
         guard matches.count == 1, let item = matches.first, let next = item.window else {
             matchedID = nil

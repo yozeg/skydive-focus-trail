@@ -13,7 +13,7 @@ struct WorkAction {
         item = events.last?.item
         focus = board.current.flatMap { $0.idleFrom == nil ? $0.id : nil }
         switch action {
-        case .create(_, true), .set(_, .focus, _), .handoff: selected = true
+        case .create(_, true), .set(_, .focus, _), .handoff, .back: selected = true
         default: selected = false
         }
         let destination = focus

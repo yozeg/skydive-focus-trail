@@ -53,6 +53,15 @@ enum Phase: String, Codable, CaseIterable {
     }
 }
 
+struct SwitchHop: Codable, Equatable {
+    let seq: Int
+    let fromID: Int
+    let toID: Int
+    let at: Date
+    let plan: String?
+    let fallbackTitle: String?
+}
+
 struct Item: Identifiable, Codable, Equatable {
     let id: Int
     var title: String
@@ -63,6 +72,7 @@ struct Item: Identifiable, Codable, Equatable {
     var left: Date? = nil
     var deadline: Date? = nil
     var switchedTo: String? = nil
+    var switchedToID: Int? = nil
     var idleFrom: Date? = nil
     var acknowledged: Date? = nil
     var window: WindowLink? = nil
@@ -71,7 +81,19 @@ struct Item: Identifiable, Codable, Equatable {
     var weeklyKey: String? = nil
     var plan: String? = nil
     var fact: String? = nil
+    var question: String? = nil
+    var lesson: String? = nil
+    var supersededNote: String? = nil
+    var correctedAt: Date? = nil
+    var hookBadge: String? = nil
+    var hookUpdatedAt: Date? = nil
     var ownerLabel: String { needsOwner == true ? tr("Confirm") : owner ?? tr("Shared") }
+
+    func supersedes(_ entry: Entry) -> Bool {
+        guard entry.detail.hasPrefix("Agent report · "), entry.detail != note, entry.actionKey == "Note" else { return false }
+        if let correctedAt { return entry.time <= correctedAt }
+        return supersededNote != nil
+    }
 }
 
 struct WindowLink: Codable, Hashable {
@@ -92,6 +114,8 @@ struct Board: Codable, Equatable {
     var delay = 120
     var members: [String]? = nil
     var meetingID: UUID? = nil
+    var switchTrail: [SwitchHop]? = nil
+    var epoch: Int? = nil
     var current: Item? { items.first { $0.phase == .focus } }
 
     static func precedes(_ lhs: Item, _ rhs: Item) -> Bool {
@@ -102,6 +126,18 @@ struct Board: Codable, Equatable {
 
     var ordered: [Item] { items.sorted(by: Self.precedes) }
     var orderedOpen: [Item] { items.filter { $0.phase != .done }.sorted(by: Self.precedes) }
+
+    // /back and the resume card must agree, including for boards predating the trail.
+    var returnCandidates: [Item] {
+        var open = Dictionary(uniqueKeysWithValues: items.lazy
+            .filter { $0.phase != .done && $0.phase != .focus }.map { ($0.id, $0) })
+        var candidates = (switchTrail ?? []).reversed().compactMap { open.removeValue(forKey: $0.fromID) }
+        candidates += open.values.filter { $0.phase == .lost || $0.phase == .away }.sorted {
+            let a = $0.left ?? $0.since, b = $1.left ?? $1.since
+            return a == b ? $0.id > $1.id : a > b
+        }
+        return candidates
+    }
 
     func validate() throws {
         if let members, try MeetingCommand.validate(members) != members { throw Problem(tr("Check the participant names.")) }
@@ -129,6 +165,8 @@ struct Entry: Identifiable, Codable {
     let cancels: UUID?
     var message: HistoryMessage? = nil
     var owner: String? = nil
+    var meetingID: UUID? = nil
+    var seq: Int? = nil
 }
 
 struct UndoStep: Codable {
@@ -158,6 +196,10 @@ struct Saved: Codable {
 enum Action: Hashable {
     case create(String, focus: Bool)
     case note(Int?, String)
+    case back(Int?)
+    case ask(Int?, String?)
+    case correct(Int?, String)
+    case lesson(Int?, String?)
     case delegate(String, String)
     case assign(Int?, String?)
     case join(String)
@@ -203,7 +245,8 @@ struct Change {
 
     mutating func emit(_ item: Item?, _ action: String, _ detail: String = "", cancels: UUID? = nil, message: HistoryMessage? = nil) {
         events.append(Entry(id: UUID(), batch: batch, time: now, item: item?.id, title: item?.title ?? Brand.short,
-                            action: action, detail: message?.render(.en) ?? detail, source: source, cancels: cancels, message: message, owner: item?.owner))
+                            action: action, detail: message?.render(.en) ?? detail, source: source, cancels: cancels,
+                            message: message, owner: item?.owner, meetingID: board.meetingID))
     }
 
     mutating func queue(_ card: Weekly.Card) throws {
@@ -313,6 +356,44 @@ struct Change {
             try append(try index(id), "\(person) · \(text.trimmed)")
         case let .note(id, text):
             try append(try index(id), text)
+        case let .back(requested):
+            guard let id = requested ?? board.returnCandidates.first?.id else {
+                throw Problem(tr("No interrupted task to return to."))
+            }
+            let i = try index(id)
+            guard board.items[i].phase != .done, board.items[i].phase != .focus else {
+                throw Problem(tr("Choose an open task outside the current focus."))
+            }
+            if let cut = board.switchTrail?.lastIndex(where: { $0.fromID == id }) {
+                board.switchTrail?.removeSubrange(cut...)
+            } else if requested == nil {
+                board.switchTrail?.removeAll()
+            }
+            transition(i, .focus, recordHop: false)
+        case let .ask(id, raw), let .lesson(id, raw):
+            let i = try index(id)
+            let text = raw?.trimmed
+            if let text, !(1...240).contains(text.count) { throw Problem(tr("Use 1–240 characters.")) }
+            if case .ask = action {
+                board.items[i].question = text
+                emit(board.items[i], text == nil ? "Question cleared" : "Needs input", text ?? "")
+            } else {
+                board.items[i].lesson = text
+                emit(board.items[i], text == nil ? "Rule cleared" : "Rule saved", text ?? "")
+            }
+        case let .correct(id, raw):
+            let i = try index(id)
+            let text = raw.trimmed
+            guard (1...16000).contains(text.utf8.count) else { throw Problem(tr("The note is empty or exceeds 16 KB.")) }
+            var item = board.items[i]
+            item.correctedAt = now
+            if item.note.hasPrefix("Agent report · ") { item.supersededNote = item.note }
+            let verified = "Verified · " + text
+            item.fact = verified
+            item.note = verified
+            if item.phase == .focus { item.idleFrom = nil; item.acknowledged = now }
+            board.items[i] = item
+            emit(item, "Corrected", verified)
         case let .set(id, phase, note):
             guard phase != .away else { throw Problem(tr("Breaks are detected automatically.")) }
             let i = try index(id)
@@ -369,7 +450,7 @@ struct Change {
         emit(item, "Note", value)
     }
 
-    private mutating func transition(_ i: Int, _ phase: Phase, destination: String? = nil) {
+    private mutating func transition(_ i: Int, _ phase: Phase, destination: String? = nil, recordHop: Bool = true) {
         var target = board.items[i]
         if phase == .focus, let j = board.items.firstIndex(where: { $0.phase == .focus }), j != i {
             var old = board.items[j]
@@ -378,6 +459,13 @@ struct Change {
             old.left = now
             old.deadline = afterBreak ? nil : now.addingTimeInterval(Double(board.delay))
             old.switchedTo = target.title
+            old.switchedToID = target.id
+            if recordHop {
+                var trail = board.switchTrail ?? []
+                trail.append(SwitchHop(seq: (trail.last?.seq ?? 0) + 1, fromID: old.id, toID: target.id,
+                                       at: now, plan: old.plan, fallbackTitle: target.title))
+                board.switchTrail = Array(trail.suffix(64))
+            }
             let span = now.timeIntervalSince(old.since)
             old.since = now
             old.idleFrom = nil
@@ -395,7 +483,7 @@ struct Change {
         if !same { target.since = now }
         target.phase = phase
         target.left = phase == .lost ? (target.left ?? now) : nil
-        if phase != .lost { target.switchedTo = nil }
+        if phase != .lost { target.switchedTo = nil; target.switchedToID = nil }
         target.idleFrom = nil
         target.deadline = nil
         target.acknowledged = phase == .focus ? now : nil

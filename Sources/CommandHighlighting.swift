@@ -44,12 +44,16 @@ enum CommandInk {
         switch verb {
         case "/clear", "/reset": return .attention
         case "/meet", "/end", "/summary": return .people
-        case "/sky", "/help", "/guide", "/context", "/stats": return .tool
+        case "/sky", "/help", "/guide", "/context", "/resume", "/stats": return .tool
         default: break
         }
         switch action {
         case .set(_, let target, _), .handoff(_, let target, _, _): return phase(target)
         case .create(_, let focus): return focus ? .focus : .pending
+        case .back: return .focus
+        case .ask: return .wait
+        case .correct: return .done
+        case .lesson: return .plan
         case .note:
             switch verb {
             case "/plan": return .plan

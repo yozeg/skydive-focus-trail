@@ -6,6 +6,41 @@ struct Request: Decodable {
     let text: String?
     let id: Int?
     let limit: Int?
+    let op: String?
+    let expectedRev: Int?
+    let since: Int?
+    let event: String?
+    let threadID: String?
+    let turnID: String?
+    let subagentID: String?
+    let profile: String?
+    let steer: String?
+
+    init(method: String, text: String? = nil, id: Int? = nil, limit: Int? = nil,
+         op: String? = nil, expectedRev: Int? = nil, since: Int? = nil, event: String? = nil,
+         threadID: String? = nil, turnID: String? = nil, subagentID: String? = nil,
+         profile: String? = nil, steer: String? = nil) {
+        self.method = method
+        self.text = text
+        self.id = id
+        self.limit = limit
+        self.op = op
+        self.expectedRev = expectedRev
+        self.since = since
+        self.event = event
+        self.threadID = threadID
+        self.turnID = turnID
+        self.subagentID = subagentID
+        self.profile = profile
+        self.steer = steer
+    }
+
+    var commandMethod: String {
+        guard method == "apply" || method == "run" else { return method }
+        let input = text ?? ""
+        if input.trimmed.hasPrefix(";") { return "run" }
+        return SkyBatch.isInline(input) || (method == "apply" && input.trimmed.contains(where: \.isNewline)) ? "batch" : "run"
+    }
 }
 
 struct Reply: Encodable {
@@ -49,6 +84,10 @@ struct Reply: Encodable {
     var cardCount: Int?
     var refreshing: Bool?
     var refreshError: String?
+    var resume: ResumePayload?
+    var op: String?
+    var conflictRev: Int?
+    var hookApplied: Bool?
 }
 
 // One JSON line per private, same-user connection. No web listener or URL scheme.

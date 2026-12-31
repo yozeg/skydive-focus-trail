@@ -636,6 +636,24 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         skyEditor?.string = ""
     }
 
+    private func resumeCard(since: Int? = nil) throws -> ResumePayload {
+        guard !privacyCover else { throw Problem(tr("Your personal list is hidden while sharing.")) }
+        return board.resumeCard(events: events, revision: revision, since: since, hideNotes: hideNotes)
+    }
+
+    private func copyResume() throws {
+        guard ready, !showCoverIfNeeded() else { return }
+        let card = try resumeCard()
+        clipboard.clearContents()
+        guard clipboard.setString(card.text, forType: .string) else { throw Problem(tr("Copy failed")) }
+        warning = nil
+        guideRulesDone = false
+        guideCopyDone = false
+        guideContextDone = false
+        feedback = tr("Resume copied") + (card.focus.map { " · #\($0.id)" } ?? "")
+        lastReceipt = feedback
+    }
+
     private func submitSky(yield: Bool) throws {
         let line = skyDraft.trimmed
         guard !line.isEmpty else { return }
@@ -653,6 +671,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         if line.lowercased() == "/stats" { resetSkyDraft(); openSessions(); return }
         if Command.requestsGuide(line) { resetSkyDraft(); openGuide(); return }
         if Command.requestsContext(line) { resetSkyDraft(); copyContext(); return }
+        if Command.requestsResume(line) { try copyResume(); resetSkyDraft(); return }
         if Command.requestsSummary(line) {
             guard board.isMeeting else { throw Problem(tr("Start a meeting first.")) }
             resetSkyDraft()
@@ -730,6 +749,11 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
                 leaveInput()
                 return
             }
+            if inputMode == nil, Command.requestsResume(draft) {
+                try copyResume()
+                finishQuick()
+                return
+            }
             if inputMode == nil && draft.trimmed.lowercased() == "/stats" {
                 loadDraft(drafts.popLast() ?? ("", nil, nil))
                 openSessions()
@@ -770,6 +794,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
             try perform(action)
             if case .undo = action, restoring { leaveInput(); return }
             if case .handoff = action { navigate(.board) }
+            if case .back = action { navigate(.board) }
             if case .create = action { memberFilter = nil; navigate(.board) }
             if case .delegate = action { navigate(.board) }
             if case .set(_, .focus, _) = action { navigate(.board) }
@@ -847,41 +872,57 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         let success = RetryWindow.Success(time: ProcessInfo.processInfo.systemUptime, message: feedback, ids: ids,
                                           lastID: change.events.last?.item, revision: store.saved.revision ?? 0)
         retries.record(key, success: success)
-        // An implicit handoff changes the very focus used to recognise its retry.
-        if key.focus != nil, key.focus != change.saved.board.current?.id {
+        // Implicit handoffs can be retried from the new focus. Consecutive
+        // /back commands deliberately unwind different levels of the stack.
+        if key.focus != nil, key.focus != change.saved.board.current?.id, !key.actions.contains(.back(nil)) {
             let after = RetryWindow.Key(key.actions, on: change.saved.board, needsFocus: true)
             retries.record(after, success: success)
         }
     }
 
-    private func performBatch(_ commands: SkyBatch, source: String) throws -> (count: Int, ids: [Int]) {
-        let key = retry(commands.lines.map(\.action), needsFocus: commands.needsOriginalFocus)
+    private func performBatch(_ commands: SkyBatch, source: String, op: Store.OperationKey? = nil,
+                              checkedRevision: Bool = false) throws -> (count: Int, ids: [Int]) {
+        repeated = nil
+        let key = op == nil ? retry(commands.lines.map(\.action), needsFocus: commands.needsOriginalFocus) : nil
         if let repeated { return (0, repeated.ids) }
         let date = Date()
-        try checkTime(date)
+        if op == nil && !checkedRevision { try checkTime(date) }
         var change = Change(store.saved, at: date, source: source)
         try change.apply(commands)
-        try store.commit(change)
         let count = commands.lines.count
+        let ids = try commitCommands(change, count: count, key: key, op: op)
         if commands.lines.contains(where: { line in
             switch line.action {
             case .delegate, .assign, .create: return true
             default: return false
             }
         }) { memberFilter = nil }
-        var seen = Set<Int>()
-        let ids = change.events.compactMap(\.item).filter { seen.insert($0).inserted }
-        warning = nil
-        summaryCopied = false
-        if count == 1, let event = change.events.last {
-            feedback = receipt(event)
-        } else {
-            let numbers = ids.prefix(5).map { tr("#{0}", $0) }.joined(separator: ", ")
-            feedback = tr("Saved {0}/{1}", count, count) + (numbers.isEmpty ? "" : " · \(numbers)") + (ids.count > 5 ? " …" : "")
-        }
-        record(key, change, ids: ids)
         publish()
         return (count, ids)
+    }
+
+    private func commitCommands(_ change: Change, count: Int, key: RetryWindow.Key?, op: Store.OperationKey?) throws -> [Int] {
+        var seen = Set<Int>()
+        let ids = change.events.compactMap(\.item).filter { seen.insert($0).inserted }
+        let message: String
+        if count == 1, let event = change.events.last {
+            message = receipt(event)
+        } else {
+            let numbers = ids.prefix(5).map { tr("#{0}", $0) }.joined(separator: ", ")
+            message = tr("Saved {0}/{1}", count, count) + (numbers.isEmpty ? "" : " · \(numbers)") + (ids.count > 5 ? " …" : "")
+        }
+        let write = op.map { operation -> Store.ReceiptWrite in
+            let payload = StoredReceipt(op: operation.id, revision: (change.saved.revision ?? 0) + 1, applied: count,
+                                        changedIDs: ids, lastID: change.events.last?.item, receipt: message)
+            return (operation.id, operation.bodyHash, payload)
+        }
+        try store.commit(change, op: write)
+        warning = nil
+        summaryCopied = false
+        feedback = message
+        if op == nil { record(key, change, ids: ids) }
+        else { lastReceipt = feedback }
+        return ids
     }
 
     private func receipt(_ event: Entry) -> String {
@@ -890,14 +931,16 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         return tr("#{0} · ", id) + action
     }
 
-    private func perform(_ action: Action, source: String = "Panel") throws {
+    @discardableResult
+    private func perform(_ action: Action, source: String = "Panel", op: Store.OperationKey? = nil,
+                         checkedRevision: Bool = false) throws -> [Int] {
         repeated = nil
         if case .undo = action, store.canRestoreClear {
             let typedRestore = skyMode && source == "Sky" && Command.isUndo(skyDraft.trimmed)
             if !skyDraft.isEmpty, !typedRestore, !(beforeClear?.3 ?? "").isEmpty {
                 throw Problem(tr("Save the new Sky draft elsewhere and empty the field before restoring."))
             }
-            try store.restoreClear()
+            try store.restoreClear(op: op)
             if let (savedInput, stack, folded, skyText, pinned) = beforeClear {
                 let unsent = currentDraft
                 if skyDraft.isEmpty || typedRestore {
@@ -919,30 +962,26 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
             lastReceipt = feedback
             page = .board
             publish()
-            return
+            return []
         }
         var key: RetryWindow.Key?
         if case .undo = action { key = nil }
-        else {
+        else if op == nil {
             key = retry([action], needsFocus: action.implicitTarget)
-            if repeated != nil { return }
+            if let repeated { return repeated.ids }
         }
         let date = Date()
-        try checkTime(date)
+        if op == nil && !checkedRevision { try checkTime(date) }
         var change = Change(store.saved, at: date, source: source)
         try change.apply(action)
-        try store.commit(change)
-        warning = nil
+        let ids = try commitCommands(change, count: 1, key: key, op: op)
+        if case .undo = action { retries = RetryWindow() }
         if case let .delegate(person, _) = action, memberFilter != nil {
             memberFilter = try? change.saved.board.participant(person)
         }
         if case .assign = action { memberFilter = nil }
-        summaryCopied = false
-        if let event = change.events.last {
-            feedback = receipt(event)
-        }
-        record(key, change, ids: change.events.compactMap(\.item))
         publish()
+        return ids
     }
 
     func publish() {
@@ -980,11 +1019,46 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
 
     func request(_ req: Request) throws -> Reply {
         var reply = Reply()
-        switch req.method {
+        let method = req.commandMethod
+        var operation: Store.OperationKey?
+        if method == "run" || method == "batch" {
+            let text = req.text ?? ""
+            if method == "run" {
+                try Command.validateWriteOptions(text, op: req.op, expectedRev: req.expectedRev)
+            }
+            let decision = try store.prepareWrite(method: method, text: text, op: req.op, expectedRev: req.expectedRev)
+            switch decision {
+            case .duplicate(let cached):
+                return Reply(current: board.current?.id, lastID: cached.lastID, applied: cached.applied,
+                             changedIDs: cached.changedIDs, receipt: cached.receipt, duplicate: true,
+                             receiptRevision: cached.revision, revision: revision, op: cached.op)
+            case .revisionConflict(let current):
+                return Reply(ok: false, error: "rev_conflict", current: board.current?.id, revision: current, conflictRev: current)
+            case .apply(let key):
+                operation = key
+                reply.op = key?.id
+            }
+            guard dialog == nil else { throw Problem(tr("Finish the open dialog in Threadbar.")) }
+        }
+        switch method {
+        case "hook":
+            let result = try store.receiveHook(event: req.event, id: req.id, threadID: req.threadID, turnID: req.turnID,
+                                               subagentID: req.subagentID, privacyCover: privacyCover)
+            // Hooks never receive the general status envelope, instructions or task data.
+            switch result {
+            case .ignored: return Reply(hookApplied: false)
+            case .duplicate: return Reply(duplicate: true, hookApplied: false)
+            case .applied: publish()
+            case .readOnly: break
+            }
+            return Reply(current: board.current?.id, revision: revision, hookApplied: true)
+        case "resume":
+            reply.resume = try resumeCard(since: req.since)
         case "state":
             reply.items = board.ordered.map { item in
                 var safe = item
                 safe.window = nil
+                safe.supersededNote = nil
                 return safe
             }
         case "summary":
@@ -1029,14 +1103,12 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
             if let id = req.id { reply.events = try store.scopedHistory(id, limit: limit) }
             else { reply.events = Array(events.reversed().prefix(limit)) }
         case "batch":
-            guard dialog == nil else { throw Problem(tr("Finish the open dialog in Threadbar.")) }
-            let result = try performBatch(SkyBatch(req.text ?? ""), source: "API")
+            let result = try performBatch(SkyBatch(req.text ?? ""), source: "API", op: operation, checkedRevision: req.expectedRev != nil)
             reply.applied = result.count
             reply.changedIDs = result.ids
             reply.lastID = repeated?.lastID ?? events.last?.item
             reply.receipt = feedback
         case "run":
-            guard dialog == nil else { throw Problem(tr("Finish the open dialog in Threadbar.")) }
             if let line = req.text, line.trimmed.hasPrefix(";") {
                 repeated = nil
                 let opened = try styleCommand(line)
@@ -1047,6 +1119,10 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
             }
             guard !Command.requestsClear(req.text ?? "") else { throw Problem(tr("Clearing requires confirmation in the panel.")) }
             if req.text?.trimmed.lowercased() == "/stats" { reply.stats = try store.sessions(limit: 30); break }
+            if Command.requestsResume(req.text ?? "") {
+                reply.resume = try resumeCard(since: req.since)
+                break
+            }
             if Command.requestsContext(req.text ?? "") {
                 guard !privacyCover else { throw Problem(tr("Your personal list is hidden while sharing.")) }
                 reply.context = board.handoff(weekly: store.week, journal: events)
@@ -1057,16 +1133,15 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
                 reply.summary = recap
                 break
             }
-            if let text = req.text, SkyBatch.isInline(text) {
-                return try request(Request(method: "batch", text: text, id: nil, limit: nil))
-            }
             if let meeting = try MeetingCommand.parse(req.text ?? "") {
                 try changeMeeting(meeting)
                 if meeting == .end { reply.visible = false; return reply }
                 break
             }
             let action = try Command.parse(req.text ?? "")
-            try perform(action, source: "API")
+            let ids = try perform(action, source: "API", op: operation, checkedRevision: req.expectedRev != nil)
+            reply.applied = repeated == nil ? 1 : 0
+            reply.changedIDs = ids
             reply.receipt = feedback
             if case .undo = action { break }
             reply.lastID = repeated?.lastID ?? events.last?.item
