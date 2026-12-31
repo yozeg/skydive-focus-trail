@@ -4,9 +4,9 @@ The ordinary `Tools/build` and `Tools/package` commands create local ad hoc buil
 
 ## Downloadable build
 
-The recommended [Apple Silicon download](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip) includes a stapled Apple notarization ticket. The app, three PostgreSQL programs and 26 loadable modules carry timestamped Developer ID signatures. The older ZIP without `-Notarized` has an ad hoc signature and may be blocked by Gatekeeper.
+The recommended [Apple Silicon download](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.11.0/Focus-Trail-for-SkyDive-1.11.0-macOS-arm64-Notarized.zip) includes a stapled Apple notarization ticket. The app, three PostgreSQL programs and 26 loadable modules carry timestamped Developer ID signatures. The older ZIP without `-Notarized` has an ad hoc signature and may be blocked by Gatekeeper.
 
-After verifying the [SHA-256 file](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.10.0/Focus-Trail-for-SkyDive-1.10.0-macOS-arm64-Notarized.zip.sha256), extract the archive. Run the following commands from the folder containing `Threadbar.app`. Look for acceptance with `source=Notarized Developer ID`. If either check fails, keep system protections enabled and stop the installation.
+After verifying the [SHA-256 file](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.11.0/Focus-Trail-for-SkyDive-1.11.0-macOS-arm64-Notarized.zip.sha256), extract the archive. Run the following commands from the folder containing `Threadbar.app`. Look for acceptance with `source=Notarized Developer ID`. If either check fails, keep system protections enabled and stop the installation.
 
 ```sh
 codesign --verify --strict --deep Threadbar.app

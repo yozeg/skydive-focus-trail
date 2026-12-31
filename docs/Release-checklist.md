@@ -2,7 +2,7 @@
 
 **Focus Trail for SkyDive 1.11.0 (build 15) · MIT · macOS 26+**
 
-Verify this revision before publishing a ZIP or claiming signing or notarization. For a portable Apple Silicon build, include PostgreSQL 16, the matching checksum and the optional MCP bundle. See [installation](../README.md#install) and [signing](Signing.md).
+[Version 1.11.0](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.11.0) includes an Apple Silicon ZIP with PostgreSQL 16.16, a SHA-256 file, an optional MCP bundle, an Agent Plugin ZIP and source. Choose the Developer ID signed `-Notarized.zip`. See [installation](../README.md#install) and [signing](Signing.md).
 
 ## 1. Prepare the public tree
 
@@ -17,13 +17,13 @@ Verify this revision before publishing a ZIP or claiming signing or notarization
 
 Run `Tools/verify-release --portable` from the repository root for the downloadable app. Use `Tools/verify-release` for a local Homebrew build. It exits on failure. Use a fresh checkout for the final run. The installer’s `--stage` option creates a fresh test directory and exits before opening the app.
 
-- [ ] Parse shell scripts and property lists. Run `Tools/check-languages` against all five translation catalogs. Check English keys, duplicates and numbered placeholders. Regenerate both English instruction exports in a temporary folder and compare their contents.
-- [ ] Compile Swift model and storage tests. Run `Tests/Checks.swift` against synthetic state and isolated PostgreSQL 16 clusters. Verify legacy appearance preferences, old session totals and hidden-note redaction. Check transaction failure, stale updates, single ownership, restart, clear, restore and undo.
-- [ ] Run the weekly source and coordinator Python suites. Check the local day boundary, cancelled events and single-task privacy. Check weekly source filters, the seven-day window, private text exclusion, paused scans and a partially unavailable source. Check focus priority, stable order, matching by task, expiry and meeting isolation.
-- [ ] Check a four-command batch for dropped switches, incorrect destinations and note order. Compare with the [earlier performance results](Performance.md) if needed.
-- [ ] Build the release executable. Compare its deployment target with `LSMinimumSystemVersion`. Both must be `26.0`. Check the architecture, expected application identifier and signature.
-- [ ] Produce a local ZIP, compute and verify SHA-256, test the archive, extract it and compare the installer, license and setup prompt. Reject an unknown installer argument.
-- [ ] Stage the extracted app, verify the copied signature and compare the executable, reader, command-line client and translations. Check MCP initialization and discover 20 tools and six read-only resources without contacting a live board. Run `--check-install` on the extracted binary to create and reopen an isolated sample board. Verify that the portable app uses its included runtime and every Mach-O component links only system libraries. Reopen a disposable Homebrew 16 board with the packaged server.
+- [x] Parse shell scripts and property lists. Run `Tools/check-languages` against all five translation catalogs. Check English keys, duplicates and numbered placeholders. Regenerate both English instruction exports in a temporary folder and compare their contents.
+- [x] Compile Swift model and storage tests. Run `Tests/Checks.swift` against synthetic state and isolated PostgreSQL 16 clusters. Verify legacy appearance preferences, old session totals and hidden-note redaction. Check transaction failure, stale updates, single ownership, restart, clear, restore and undo.
+- [x] Run the weekly source and coordinator Python suites. Check the local day boundary, cancelled events and single-task privacy. Check weekly source filters, the seven-day window, private text exclusion, paused scans and a partially unavailable source. Check focus priority, stable order, matching by task, expiry and meeting isolation.
+- [x] Check a four-command batch for dropped switches, incorrect destinations and note order. Compare with the [earlier performance results](Performance.md) if needed.
+- [x] Build the release executable. Compare its deployment target with `LSMinimumSystemVersion`. Both must be `26.0`. Check the architecture, expected application identifier and signature.
+- [x] Produce a local ZIP, compute and verify SHA-256, test the archive, extract it and compare the installer, license and setup prompt. Reject an unknown installer argument.
+- [x] Stage the extracted app, verify the copied signature and compare the executable, reader, command-line client and translations. Check MCP initialization and discover 20 tools and six read-only resources without contacting a live board. Run `--check-install` on the extracted binary to create and reopen an isolated sample board. Verify that the portable app uses its included runtime and every Mach-O component links only system libraries. Reopen a disposable Homebrew 16 board with the packaged server.
 
 ## 3. Exercise the interface on macOS
 
@@ -56,7 +56,7 @@ Use this sequence for the initial release. For later versions, preserve public h
 
 - [ ] **Live SkyDive**. In a disposable workspace, try the setup prompt, read the current focus, switch twice, attach notes, trigger the return reminder and verify the receipt and restored context. Record human-visible latency and errors separately from local timing.
 - [ ] **Intel hardware**. Run the full build and UI checks on an Intel Mac before claiming tested support. Document the architecture used for each check.
-- [ ] **Developer ID**. Verify the timestamped signatures, notarization ticket, Gatekeeper assessment, distribution check and sample board restart after extracting the recommended ZIP.
+- [x] **Developer ID**. Verify the timestamped signatures, notarization ticket, Gatekeeper assessment, distribution check and sample board restart after extracting the recommended ZIP.
 - [ ] **First launch on a clean Mac**. Test a browser download and first launch on a second Mac without development tools.
 
 ## Publish the optional MCP bridge

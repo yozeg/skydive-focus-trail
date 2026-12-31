@@ -1,10 +1,14 @@
 # Focus Trail for SkyDive
 
-**1.11.0 (build 15) · macOS 26+ · PostgreSQL 16**
+**Work at the speed of thought. Pick up right where you left off.**
 
-[Releases and checksums](https://github.com/yozeg/skydive-focus-trail/releases) · [Installation](#install) · [Build from source](#build-on-your-mac)
+[**Download Focus Trail 1.11.0 for Apple Silicon**](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.11.0/Focus-Trail-for-SkyDive-1.11.0-macOS-arm64-Notarized.zip) · [Checksum and release notes](https://github.com/yozeg/skydive-focus-trail/releases/tag/v1.11.0) · [Installation](#install)
 
-Focus Trail keeps the current task, the last step and a trail of interruptions in a floating panel. Use it directly, with SkyDive, or through the local CLI and MCP bridge. The compact strip shows overdue returns, pending Codex answers and optional Skydive status.
+macOS 26+ · Apple Silicon · Developer ID signed · Notarized by Apple · PostgreSQL 16 included
+
+SkyDive lets you move from one idea to the next in seconds. Focus Trail keeps track of what you were doing, what interrupted you and what to do next in a floating panel — with a compact strip for overdue returns, pending Codex answers and optional Skydive status.
+
+Designed for people who switch context often, including people with ADHD. Use it directly, let SkyDive drive the panel in batches, or connect Codex and Claude Code through 20 local MCP tools, 6 read-only resources, hooks and the Universal Agent Plugin.
 
 [Set up SkyDive](docs/Skydive-Setup.txt) · [See a return](#pick-up-where-you-left-off) · [Today and this week](#start-with-your-week) · [Review sessions](#session-history) · [Commands](#commands) · [Install](#install) · [Manual controls](#manual-controls)
 
@@ -119,9 +123,11 @@ For a Skydive-led installation, start with the [setup prompt](docs/Skydive-Setup
 
 ### Download the Mac app
 
-Check the [release list](https://github.com/yozeg/skydive-focus-trail/releases) for a matching Apple Silicon build. This README describes the 1.11.0 source tree. If a signed download for this version is unavailable, [build locally](#build-on-your-mac). A portable ZIP includes PostgreSQL 16 and starts it on a private Unix socket.
+The [Apple Silicon ZIP](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.11.0/Focus-Trail-for-SkyDive-1.11.0-macOS-arm64-Notarized.zip) runs on **macOS 26 or later**. The app includes PostgreSQL 16.16 and starts it on a private Unix socket. The tracker works without a compiler, Homebrew or a separate database service.
 
-1. Choose the file ending in `-Notarized.zip` and download its matching SHA-256 file. For version 1.11.0 run `shasum -a 256 -c Focus-Trail-for-SkyDive-1.11.0-macOS-arm64-Notarized.zip.sha256` from the download folder. Stop if verification fails. See [signature verification](docs/Signing.md).
+Choose the file ending in `-Notarized.zip`. It contains the Developer ID signed app with its Apple notarization ticket. See [signature verification](docs/Signing.md).
+
+1. Download the ZIP and its [SHA-256 file](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.11.0/Focus-Trail-for-SkyDive-1.11.0-macOS-arm64-Notarized.zip.sha256) to the same folder. From that folder run `shasum -a 256 -c Focus-Trail-for-SkyDive-1.11.0-macOS-arm64-Notarized.zip.sha256`. Stop if verification fails.
 2. Extract the ZIP. Save drafts and quit the old copy before updating. In Finder press **Shift+Cmd+H**, open **Applications** (create it if needed) and move `Threadbar.app` there. Open the app. Leave the data folder in place.
 3. Click the Focus Trail menu bar icon or press **Ctrl+Shift+Space**. Use **Ctrl+Shift+S** for the Sky editor.
 
@@ -354,7 +360,7 @@ This adds the operating instructions to the agents you choose. The Mac app and t
 
 ## MCP bundle
 
-Pair the 1.11.0 app with the matching `skydive-focus-trail.mcpb` from [Releases](https://github.com/yozeg/skydive-focus-trail/releases) or build both from this checkout. The bridge offers 20 tools and six read-only resources. Use the matching installed CLI or `Tools/threadbar --mcp`. Verify the version in the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=skydive-focus-trail). To build the Python bundle locally run `Tools/package-mcp`. It writes `dist/skydive-focus-trail.mcpb` and checks its digest against [server.json](server.json).
+Use the [1.11.0 MCP bundle](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.11.0/skydive-focus-trail.mcpb) with the 1.11.0 app, or install the [Agent Plugin archive](https://github.com/yozeg/skydive-focus-trail/releases/download/v1.11.0/focus-trail-1.11.0-agent-plugin.zip). The bridge offers 20 tools and six read-only resources. Use the matching installed CLI or `Tools/threadbar --mcp`. Verify the version in the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=skydive-focus-trail). To build the Python bundle locally run `Tools/package-mcp`. It writes `dist/skydive-focus-trail.mcpb`, `dist/focus-trail-1.11.0-agent-plugin.zip` and checks the MCP digest against [server.json](server.json).
 
 The bundle contains the [Python bridge](Tools/threadbar), its manifest, an icon and the MIT license. It requires `/usr/bin/python3` and a matching running app on the same Mac. Enable it only in a trusted client. Tools can read notes, change tasks, replace a weekly review and ask Codex while the chat is open. Your client may forward results to its model provider.
 
