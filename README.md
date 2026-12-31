@@ -10,6 +10,8 @@ SkyDive lets you move from one idea to the next in seconds. Focus Trail keeps tr
 
 Designed for people who switch context often, including people with ADHD. Use it directly, let SkyDive drive the panel in batches, or connect Codex and Claude Code through 20 local MCP tools, 6 read-only resources, hooks and the Universal Agent Plugin.
 
+<p align="center"><a href="docs/Focus-Trail-Demo.gif"><img src="docs/Focus-Trail-Demo.gif" width="760" alt="Focus Trail for SkyDive v1.11.0 walkthrough: context switch, return card, compact strip, /back return, Sky batch mode, Codex Coordinator 2.0, and Weekly Brief"></a></p>
+
 [Set up SkyDive](docs/Skydive-Setup.txt) · [See a return](#pick-up-where-you-left-off) · [Today and this week](#start-with-your-week) · [Review sessions](#session-history) · [Commands](#commands) · [Install](#install) · [Manual controls](#manual-controls)
 
 [ChatGPT Dots](docs/Dots.md) · [Codex coordinator](docs/Codex.md) · [Agent skill](#agent-skill) · [MCP bundle](#mcp-bundle) · [Release checklist](docs/Release-checklist.md) · [Performance results](docs/Performance.md) · [macOS checks](https://github.com/yozeg/skydive-focus-trail/actions/workflows/checks.yml)
