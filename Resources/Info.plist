@@ -18,6 +18,6 @@
   <key>LSMultipleInstancesProhibited</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
-  <key>NSAccessibilityUsageDescription</key><string>Focus Trail checks the titles of windows you link to suggest a task when you return.</string>
+  <key>NSAccessibilityUsageDescription</key><string>Focus Trail uses Accessibility for linked windows, optional Skydive status checks and stop requests, and drafts you choose to place in an empty Skydive input.</string>
 </dict>
 </plist>

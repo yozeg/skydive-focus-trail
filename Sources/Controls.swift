@@ -134,15 +134,17 @@ struct IconButton: View {
     var action: () -> Void
     var id: String
     var selected: Bool
+    var width: CGFloat
     @State private var hover = false
-    init(_ glyph: String, _ title: String, color: Color = .muted, size: CGFloat = 14, id: String = "", selected: Bool = false, action: @escaping () -> Void) {
+    init(_ glyph: String, _ title: String, color: Color = .muted, size: CGFloat = 14, id: String = "", selected: Bool = false, width: CGFloat = 25, action: @escaping () -> Void) {
         self.glyph = glyph; self.title = title; self.color = color; self.size = size; self.action = action
         self.id = id; self.selected = selected
+        self.width = width
     }
     var body: some View {
         NativeAction(glyph: glyph, label: title, id: id.isEmpty ? glyph : id,
                      color: hover ? .panelText : color, size: size, showsTitle: false, run: action)
-            .frame(width: 25, height: 27)
+            .frame(width: width, height: 27)
             .background(hover ? Color.panelText.opacity(0.15) : (selected ? color.opacity(0.15) : .clear), in: RoundedRectangle(cornerRadius: 6))
             .onHover { hover = $0 }
     }
@@ -241,6 +243,44 @@ struct QuickField: NSViewRepresentable {
     }
 }
 
+struct TaskBadges: View {
+    @ObservedObject var app: Driver
+    let item: Item
+    var canClear = false
+
+    var body: some View {
+        let hook = app.board.isMeeting ? nil : item.hookBadge
+        if item.question != nil || hook != nil {
+            HStack(spacing: 5) {
+                if let question = item.question {
+                    Label(tr("Needs input"), systemImage: "questionmark.circle.fill")
+                        .fontWeight(.semibold).foregroundStyle(Color.amber)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.amber.opacity(0.11), in: Capsule()).layoutPriority(1)
+                    if !app.hideNotes { Text(verbatim: question.oneLine).foregroundStyle(Color.amber) }
+                    if canClear {
+                        IconButton("xmark.circle", tr("Clear question"), color: .amber, size: 12,
+                                   id: "task.\(item.id).clearQuestion", width: 19) { app.act(.ask(item.id, nil)) }
+                    }
+                }
+                Spacer(minLength: 0)
+                if let hook {
+                    Label(tr(hook), systemImage: "terminal").foregroundStyle(Color.muted).layoutPriority(1)
+                }
+            }.font(.system(size: 11.5)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+    }
+}
+
+struct TaskRule: View {
+    let lesson: String
+    var body: some View {
+        Label(tr("  Rule · {0}", lesson.oneLine).trimmed, systemImage: "bookmark.fill")
+            .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.muted)
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct TaskRow: View {
     @ObservedObject var app: Driver
     let item: Item
@@ -297,6 +337,7 @@ struct TaskRow: View {
                     TaskMeta(app: app, item: item)
                 }
             }
+            TaskBadges(app: app, item: item)
             if hover || app.showTools {
                 TaskTools(app: app, item: item).frame(height: 27)
             } else {

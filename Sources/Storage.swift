@@ -325,18 +325,19 @@ final class Store {
 
     // A stalled timer can indicate sleep. Never charge a suspended process
     // for the gap. During a quiet meeting the shared focus remains active.
-    func sample(at date: Date, idle: TimeInterval) throws {
+    func sample(at date: Date, idle: TimeInterval, skydive: SkydiveStatus = .off) throws {
         guard var current = session else { return }
         if let lastSample, date.timeIntervalSince(lastSample) > 75 {
             try endSession(at: lastSample)
         } else if !saved.board.isMeeting && min(idle, date.timeIntervalSince(current.lastAction)) >= Double(saved.board.delay) {
             try endSession(at: date.addingTimeInterval(-idle))
         } else {
+            current.sample(from: lastSample ?? current.lastAction, to: date, idle: idle, skydive: skydive)
             lastSample = date
+            session = current
             if date.timeIntervalSince(current.checkpoint) >= 30 {
                 try writeSession(current.snapshot(at: date))
-                current.markCheckpoint(date)
-                session = current
+                session?.markCheckpoint(date)
             }
         }
     }

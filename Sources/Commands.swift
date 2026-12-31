@@ -232,7 +232,7 @@ private struct Destinations {
 extension Board {
     // A snapshot of the active list only. Do not include linked windows, hidden
     // drafts, history or closed items. Keep quoted data separate from the rules.
-    func skyContext(task id: Int? = nil) -> String {
+    func skyContext(task id: Int? = nil, hideNotes: Bool = false) -> String {
         let list: [Item]
         if let id {
             // Board validation guarantees unique IDs, including archived tasks.
@@ -253,6 +253,7 @@ extension Board {
             let owner = isMeeting ? " · " + item.ownerLabel : ""
             let status = item.snapshot == nil ? item.phase.label : tr("Snapshot · unconfirmed")
             result.append(tr("#{0} · {1}{2} · {3}", item.id, status, owner, item.title.oneLine))
+            if hideNotes { continue }
             if [.away, .lost].contains(item.phase), let target = destinations.title(for: item) {
                 result.append(tr("  Switched to “{0}”", target.oneLine))
             }

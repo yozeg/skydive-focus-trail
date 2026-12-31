@@ -58,6 +58,34 @@ struct PanelView: View {
             .tint(.mintAccent).font(.system(size: 13))
             .scaleEffect(app.panelScale)
             .frame(width: app.width * app.panelScale, height: app.height * app.panelScale)
+            .onChange(of: app.compact && app.hasStripExtras) { _, _ in
+                if app.compact { app.layout() }
+            }
+    }
+
+    private var shieldButton: some View {
+        let on = app.appearance.shield
+        return IconButton(on ? "lock.shield.fill" : "shield", on ? tr("Privacy Shield · Check the shared screen") : tr("Privacy Shield"),
+                          color: on ? .mintAccent : .muted, id: "shield", selected: on) { app.toggleShield() }
+    }
+
+    private var skydiveBadge: some View {
+        let listening = app.skydiveStatus == .listening
+        let seconds = app.skydiveListeningSeconds
+        let color = app.skydiveSilentAlert ? Color.coral : Color.amber
+        let label = listening ? String(format: "%d:%02d", seconds / 60, seconds % 60) : "Skydive"
+        let help = (listening ? tr("Skydive listening") : tr("Skydive working")) + " · " + tr("Stop Skydive")
+        return Button { app.stopSkydiveNow() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: listening ? "mic.fill" : "waveform")
+                    .symbolEffect(.pulse, options: .nonRepeating, value: app.skydiveSilentAlert)
+                Text(verbatim: label).monospacedDigit()
+                Image(systemName: "stop.fill").font(.system(size: 8))
+            }.font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                .padding(.horizontal, 6).frame(height: 18).foregroundStyle(color)
+                .background(color.opacity(0.12), in: Capsule())
+        }.buttonStyle(.plain).help(help).accessibilityLabel(help).accessibilityValue(label)
+            .accessibilityIdentifier("threadbar.skydive.stop")
     }
 
     var header: some View {
@@ -67,19 +95,23 @@ struct PanelView: View {
                     if app.page == .meeting { app.leaveMeetingHub() } else { app.navigate(.board) }
                 }
             }
-            HStack(spacing: 7) {
-                if app.page == .board {
-                    if app.board.isMeeting { Image(systemName: "person.2.fill").foregroundStyle(Color.mintAccent) }
-                    else { ThreadMark() }
-                }
-                Text(pageTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                Spacer(minLength: 0)
-            }.frame(height: 40).overlay(DragArea()).help(tr("Drag the title to move the panel"))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    if app.page == .board && !app.showSkydiveBadge {
+                        if app.board.isMeeting { Image(systemName: "person.2.fill").foregroundStyle(Color.mintAccent) }
+                        else { ThreadMark() }
+                    }
+                    Text(pageTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                }.frame(height: app.showSkydiveBadge ? 18 : 40).overlay(DragArea()).help(tr("Drag the title to move the panel"))
+                if app.showSkydiveBadge { skydiveBadge }
+            }
+            shieldButton
             if app.ready && app.page != .meeting {
                 if app.page == .board {
                     if app.board.isMeeting {
                         NativeAction(glyph: "list.clipboard", label: tr("Recap"), id: "meeting", color: .mintAccent) { app.meetingHub() }
-                            .frame(width: 92, height: 27)
+                            .frame(width: 80, height: 27)
                             .background(Color.mintAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
                     } else {
                         IconButton("person.2.fill", tr("Meeting for 2–3 people · ") + app.key.meetingShortcut, color: .mintAccent,
@@ -149,16 +181,20 @@ struct PanelView: View {
         let scope = app.board.isMeeting ? tr("Meeting") : tr("Personal")
         let missed = lost.prefix(3).map { tr("#{0}", $0.id) }.joined(separator: " ")
         return VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
-                ThreadMark().overlay(DragArea())
+            HStack(spacing: 2) {
+                if app.appearance.shield { shieldButton }
+                else { ThreadMark().overlay { if !app.appearance.notch { DragArea() } } }
                 StatusLabel(value: "\(scope) · r\(app.revision)", id: "strip.scope", color: .mintAccent, bold: true)
-                    .fixedSize()
+                    .frame(maxWidth: 93, alignment: .leading)
+                    .overlay { if !app.appearance.notch { DragArea() } }
                 if !lost.isEmpty {
                     StatusLabel(value: "↩ \(missed)" + (lost.count > 3 ? " +\(lost.count - 3)" : ""),
                                 id: "strip.lost", color: .coral, bold: true)
                 }
                 Spacer(minLength: 0)
-                IconButton("cpu", app.codex.label, color:.mintAccent, id:"codex") { app.openCodex() }
+                if app.codex.stripSummary == nil {
+                    IconButton("cpu", app.codex.label, color:.mintAccent, id:"codex") { app.openCodex() }
+                }
                 IconButton("bolt.fill", tr("Sky input · ") + app.skyKeys, color: .mintAccent, id: "sky.toggle") { app.activateSky() }
                 IconButton("person.2.fill", app.board.isMeeting ? tr("Meeting recap") : tr("Meeting"), id: "meeting") { app.meetingHub() }
                 if !app.board.isMeeting {
@@ -184,6 +220,22 @@ struct PanelView: View {
                     Image(systemName: "chevron.down").foregroundStyle(Color.muted)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("threadbar.strip.expand")
+            if app.hasStripExtras {
+                HStack(spacing: 5) {
+                    if let step = app.stripReturn {
+                        StatusLabel(value: step, id: "strip.return", color: .coral, bold: true)
+                    }
+                    Spacer(minLength: 0)
+                    if let summary = app.codex.stripSummary {
+                        Button { app.openCodex() } label: {
+                            Text(verbatim: summary).fontWeight(.semibold).lineLimit(1)
+                                .padding(.horizontal, 7).frame(height: 18).foregroundStyle(Color.mintAccent)
+                                .background(Color.mintAccent.opacity(0.12), in: Capsule())
+                        }.buttonStyle(.plain).accessibilityIdentifier("threadbar.codex").fixedSize()
+                    }
+                    if app.showSkydiveBadge { skydiveBadge.fixedSize() }
+                }.frame(height: 18)
+            }
             if app.suggestion != nil { suggestion }
             else {
                 if !app.hideNotes, let item = current, !item.note.isEmpty, item.note != item.plan {
@@ -283,6 +335,10 @@ struct PanelView: View {
                         Text(intervalLabel(app.now.timeIntervalSince(item.left ?? item.since)))
                     }.font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.coral).contentShape(Rectangle())
                 }.buttonStyle(.plain).help(tr("Refocus · {0}", item.title))
+                if !app.board.isMeeting && item.window != nil {
+                    IconButton("arrow.up.forward.app", tr("Return & Open"), color: .coral,
+                               id: "task.\(item.id).returnOpen") { app.returnAndOpen(item) }
+                }
                 TaskMeta(app: app, item: item)
             }
             Button { app.setPhase(item, .focus) } label: {
@@ -296,6 +352,7 @@ struct PanelView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).help(app.hideNotes ? tr("Refocus") : tr("Refocus · {0}", L10n.note(item.note)))
+            TaskBadges(app: app, item: item, canClear: true)
             TaskTools(app: app, item: item).padding(.top, 3)
         }.padding(.horizontal, 9).padding(.vertical, 6)
             .background(Color.coral.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
@@ -308,6 +365,11 @@ struct PanelView: View {
             HStack(spacing: 6) {
                 Image(systemName: "scope").font(.system(size: 13, weight: .semibold))
                 Text((app.board.isMeeting ? tr("SHARED FOCUS · #") : tr("IN FOCUS · #")) + String(item.id)).tracking(0.3).lineLimit(1).minimumScaleFactor(0.82)
+                if !(app.board.switchTrail ?? []).isEmpty {
+                    IconButton("arrow.uturn.left", tr("Back"), color: .mintAccent, size: 13, id: "focus.back") {
+                        app.act(.back(nil))
+                    }
+                }
                 Spacer()
                 if item.idleFrom != nil {
                     Button(tr("Break · I’m back")) { app.setPhase(item, .focus) }
@@ -326,6 +388,8 @@ struct PanelView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).help(tr("All notes and history · {0}", item.title))
+            TaskBadges(app: app, item: item, canClear: true)
+            if !app.hideNotes, let lesson = item.lesson { TaskRule(lesson: lesson) }
             TaskTools(app: app, item: item).padding(.top, 5)
         }.padding(.horizontal, 9).padding(.top, 7).padding(.bottom, 9)
             .background(Color.focusFill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))

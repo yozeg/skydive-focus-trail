@@ -218,11 +218,12 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
         let resume = board.resumeCard(events: journal, revision: 1)
         let wire = String(decoding: try JSONEncoder().encode(resume), as: UTF8.self)
         let hidden = String(decoding: try JSONEncoder().encode(board.resumeCard(events: journal, revision: 1, hideNotes: true)), as: UTF8.self)
+        let brief = board.skyContext(task: 1, hideNotes: true) + board.skyContext(task: 3, hideNotes: true)
         check(board.current?.id == 1 && board.current?.supersededNote == "Agent report · Stale report" &&
               resume.focus?.fact == "Verified · Checked truth" && resume.focus?.lesson == "Keep private" &&
               resume.questions.first?.question == "/done 1" && board.skyContext().contains("Verified · Checked truth") &&
               !board.skyContext().contains("Stale report") && !wire.contains("Stale report") &&
-              ["Keep private", "/done 1", "Checked truth"].allSatisfy { !hidden.contains($0) },
+              ["Keep private", "/done 1", "Checked truth"].allSatisfy { !hidden.contains($0) && !brief.contains($0) },
               "literal questions, corrections and rules preserve focus and redact superseded or hidden text")
         var later = Change(saved, at: Date().addingTimeInterval(1), source: "Panel")
         try later.apply(SkyBatch("/report 1 Fresh report ;; @1 Follow-up"))
@@ -361,6 +362,24 @@ func rejected(_ input: String, _ saved: Saved) -> Bool {
     }
 
     static func exercise() throws {
+        let oldStyle = Data("""
+        {"language":"fr","background":"#101B2B","text":"#F0F7FF","accent":"#7DD3FC","alert":"#FFA185",
+         "width":512,"size":105,"opacity":88,"radius":9,"allIcons":true,"showNotes":false,"hints":false}
+        """.utf8)
+        let style = try JSONDecoder().decode(Appearance.self, from: oldStyle)
+        check(style.language == .fr && style.theme == .ocean && style.width == 512 && style.size == 105 &&
+              style.opacity == 88 && style.radius == 9 && style.allIcons && !style.showNotes && !style.hints &&
+              !style.shield && !style.notch && !style.voice && !style.skyWatch && style.skyIdleStop == 0,
+              "v1.10 appearance preserves preferences without enabling observation, automation or speech")
+        let oldSession = Data("""
+        {"id":"F5716444-9047-4184-AE10-45B037AF994B","start":0,"through":42,
+         "totals":{"tasks":{"3":{"seconds":42,"skySeconds":30,"switches":1,"returns":0,"commands":2,"skyCommands":1}},
+                   "skyCommands":1,"panelCommands":1,"apiCommands":0}}
+        """.utf8)
+        let legacy = try JSONDecoder().decode(WorkSession.self, from: oldSession)
+        check(legacy.totals.tasks[3]?.skySeconds == 30 && legacy.totals.total.seconds == 42 &&
+              legacy.totals.skydiveActive == 0 && legacy.totals.skydiveIdle == 0,
+              "v1.10 Sky editor time stays intact and never becomes observed Skydive time")
         try dailyChecks()
         try returnChecks()
         try skyAndBatchChecks()

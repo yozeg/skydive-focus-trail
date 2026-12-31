@@ -9,4 +9,4 @@ client=(-L "$pg/lib" -lpq)
 if [[ -n "${FOCUS_LIBPQ:-}" ]]; then
     client=("$FOCUS_LIBPQ/libpq.a" "$FOCUS_LIBPQ/libpgcommon_shlib.a" "$FOCUS_LIBPQ/libpgport_shlib.a")
 fi
-exec swiftc -target "$(uname -m)-apple-macosx26.0" -swift-version 5 -module-cache-path "$PWD/.build/cache" -I "$pg/include" "${client[@]}" -import-objc-header Sources/Bridge.h -parse-as-library Sources/{Localization,Instructions,Russian,Appearance,Model,Meeting,Commands,Sessions,Weekly,Storage}.swift "$@"
+exec swiftc -target "$(uname -m)-apple-macosx26.0" -swift-version 5 -module-cache-path "$PWD/.build/cache" -I "$pg/include" "${client[@]}" -import-objc-header Sources/Bridge.h -parse-as-library Sources/{Localization,Instructions,Russian,Appearance,Model,Meeting,Commands,MacControls,Sessions,Weekly,Storage}.swift "$@"

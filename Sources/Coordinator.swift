@@ -302,6 +302,7 @@ final class CodexSession: ObservableObject {
             if connection != "boot" { deadline?.cancel() }
         }
         exchanges[i].frame = frame
+        if state == "done" { owner?.codexDidFinish() }
         if selected?.id == id { selected = frame }
         else { objectWillChange.send() }
         owner?.objectWillChange.send()

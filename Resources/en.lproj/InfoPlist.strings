@@ -1,1 +1,1 @@
-"NSAccessibilityUsageDescription" = "Focus Trail checks the titles of windows you link to suggest a task when you return.";
+"NSAccessibilityUsageDescription" = "Focus Trail uses Accessibility for linked windows, optional Skydive status checks and stop requests, and drafts you choose to place in an empty Skydive input.";

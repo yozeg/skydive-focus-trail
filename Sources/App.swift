@@ -69,6 +69,18 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     @Published var sessionReport: SessionReport?
     @Published var meetingStats = [SessionGroup]()
     @Published var compact = false
+    @Published var skydiveStatus: SkydiveStatus = .off
+    @Published var skydiveListeningSeconds = 0
+    @Published private(set) var skydiveSilentAlert = false
+    var showSkydiveBadge: Bool {
+        appearance.skyWatch && (skydiveStatus == .listening || skydiveStatus == .working)
+    }
+    var stripReturn: String? {
+        guard !hideNotes, let item = board.items.lazy.filter({ $0.phase == .lost }).min(by: Board.precedes) else { return nil }
+        let step = (item.plan ?? item.note).oneLine
+        return step.isEmpty ? nil : "↩ #\(item.id) · " + L10n.note(step)
+    }
+    var hasStripExtras: Bool { showSkydiveBadge || codex.stripSummary != nil || stripReturn != nil }
     @Published var draft = ""
     @Published var skyMode = CommandLine.arguments.contains("--start-sky")
     @Published var skyDraft = ""
@@ -97,6 +109,14 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     func toggleTools() { setStyle(showTools ? ";icons hover" : ";icons all") }
     func toggleNoteVisibility() { setStyle(hideNotes ? ";notes show" : ";notes hide") }
     func toggleHints() { setStyle(hintsDisabled ? ";hints on" : ";hints off") }
+    @objc func toggleShield() { setStyle(appearance.shield ? ";shield off" : ";shield on") }
+
+    func updateWindowSharing() {
+        let sharing: NSWindow.SharingType = appearance.shield ? .none : .readOnly
+        panel?.sharingType = sharing
+        codexWindow?.sharingType = sharing
+        guidePanel?.sharingType = sharing
+    }
 
     func setStyle(_ line: String) {
         do { try applyStyle(line) }
@@ -108,14 +128,17 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         if !isTesting { try next.save(.standard) }
         if next.hints != appearance.hints { suggestion = nil; tracker.reset() }
         let languageChanged = next.language != appearance.language
+        if appearance.skyWatch && !next.skyWatch { resetSkydive() }
+        if appearance.voice && !next.voice { voiceCues.silence() }
         L10n.language = next.language
         Palette.style = next
         appearance = next
+        updateWindowSharing()
         warning = nil
         styleFailed = false
         styleFeedback = tr("Saved")
         if languageChanged {
-            guideRulesDone = false
+            copiedPreset = nil
             guideCopyDone = false
             guideContextDone = false
             feedback = ""
@@ -154,7 +177,9 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     func showCoverIfNeeded() -> Bool {
         guard !board.isMeeting, privacyCover || Date() < protectUntil else { return false }
         closeCodex()
+        voiceCues.silence()
         privacyCover = true
+        status?.button?.title = ""
         compact = false
         layout()
         panel.orderFrontRegardless()
@@ -198,13 +223,15 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     weak var codexEditor: NSTextField?
     let key = HotKey()
     let tracker = WindowTracker()
+    private let skydiveWatcher = SkydiveWatcher()
+    private let voiceCues = VoiceCues()
     private var status: NSStatusItem!
     private var timer: Timer?
     var panel: FloatingPanel!
     var guidePanel: GuideWindow?
     var guideShortcut: String { key.helpShortcut }
     @Published var guideMessage = ""
-    @Published var guideRulesDone = false
+    @Published var copiedPreset: AgentPreset?
     @Published var guideCopyDone = false
     @Published var guideContextDone = false
     private var busy = false
@@ -246,6 +273,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         } else { combo = "⌃⇧Space" }
         panel = FloatingPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        updateWindowSharing()
         panel.title = tr("Threadbar · Tasks")
         panel.setAccessibilityLabel(tr("Threadbar · Tasks"))
         panel.isReleasedWhenClosed = false
@@ -322,6 +350,8 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         terminating = true
+        voiceCues.silence()
+        skydiveWatcher.reset()
         closeCodex()
         timer?.invalidate()
         server.stop()
@@ -343,11 +373,13 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
                                    (board.isMeeting ? tr("Meeting recap") : tr("Meeting"), #selector(meetingHub)),
                                    (tr("Weekly brief"), #selector(openWeek)),
                                    (tr("Sessions"), #selector(openSessions)),
+                                   (tr("Privacy Shield"), #selector(toggleShield)),
                                    (tr("Guide and settings"), #selector(toggleGuide)), (tr("Appearance"), #selector(openSettings)), (tr("Move to right edge"), #selector(resetPosition)),
                                    (tr("Copy Skydive instructions"), #selector(copyRules)),
                                    (tr("Quit Threadbar"), #selector(quit))] {
                 let item = menu.addItem(withTitle: text, action: action, keyEquivalent: "")
                 item.target = self
+                if action == #selector(toggleShield) { item.state = appearance.shield ? .on : .off }
             }
             menu.popUp(positioning: nil, at: NSPoint(x: 0,y: button.bounds.height), in: button)
         } else if guidePanel != nil { closeGuide() } else if panel.isVisible { hide() } else { show() }
@@ -361,8 +393,10 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     }
 
     private var programmaticMove = false
+    private var expandedAnchor: NSPoint?
+    private var docked: Bool { compact && appearance.notch && !privacyCover }
     func layout(initial: Bool = false) {
-        var anchor = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        var anchor = expandedAnchor ?? NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
         let screen = NSScreen.main ?? NSScreen.screens.first!
         if initial {
             anchor = NSPoint(x: screen.visibleFrame.maxX - width - 14, y: screen.visibleFrame.maxY - 18)
@@ -370,6 +404,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
                 anchor = NSPointFromString(position)
             }
         }
+        expandedAnchor = docked ? anchor : nil
         let frame = (NSScreen.screens.first { $0.visibleFrame.contains(NSPoint(x: anchor.x + width/2, y: anchor.y - 10)) } ?? screen).visibleFrame
         let scale = min(CGFloat(appearance.size)/100, (frame.width - 10)/width, (frame.height - 22)/460)
         if panelScale != scale { panelScale = scale }
@@ -383,23 +418,30 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         // Keep the editor and the submit control stationary as rows change.
         let listHeight = max(354 + teamSpace, base + teamSpace + CGFloat(extra) + (count > 1 ? 32 : 0))
         let ideal: CGFloat = skyMode && page != .meeting ? 760 : (page == .board ? listHeight + 38 : 616)
-        let h: CGFloat = privacyCover ? 128 : compact ? 94 : min(!ready ? 220 : min(ideal, 790), (frame.height - 22)/scale)
+        let h: CGFloat = privacyCover ? 128 : compact ? (hasStripExtras ? 112 : 94) : min(!ready ? 220 : min(ideal, 790), (frame.height - 22)/scale)
         if height != h { height = h }
-        let x = min(max(anchor.x, frame.minX + 4), frame.maxX - renderedWidth - 4)
-        let y = min(max(anchor.y - h * scale, frame.minY + 5), frame.maxY - h * scale - 5)
+        let x = docked ? frame.midX - renderedWidth / 2 : min(max(anchor.x, frame.minX + 4), frame.maxX - renderedWidth - 4)
+        let y = docked ? frame.maxY - h * scale - 2 : min(max(anchor.y - h * scale, frame.minY + 5), frame.maxY - h * scale - 5)
         programmaticMove = true
         panel.setFrame(NSRect(x: x, y: y, width: renderedWidth, height: h * scale), display: true)
         programmaticMove = false
     }
 
     func windowDidMove(_ notification: Notification) {
-        guard !programmaticMove, panel.isVisible, !isTesting else { return }
+        guard !programmaticMove, !docked, panel.isVisible, !isTesting else { return }
         UserDefaults.standard.set(NSStringFromPoint(NSPoint(x: panel.frame.minX, y: panel.frame.maxY)), forKey: "topLeft")
     }
     func windowDidChangeScreen(_ notification: Notification) {
         if !programmaticMove && panel != nil { layout() }
     }
-    func show() { guard !showCoverIfNeeded() else { return }; closeGuide(restore: false); if compact { compact = false }; layout(); panel.orderFrontRegardless() }
+    func show() {
+        guard !showCoverIfNeeded() else { return }
+        closeGuide(restore: false)
+        if compact { compact = false }
+        refreshTooltip()
+        layout()
+        panel.orderFrontRegardless()
+    }
     func hide() { hideCodex(); closeGuide(restore: false); dialog = nil; leaveInput(keepVisible: false); panel.orderOut(nil) }
     func shrink() { leaveInput(); compact.toggle(); layout() }
     func navigate(_ view: Page) {
@@ -568,6 +610,36 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         } catch { warning = error.localizedDescription }
     }
 
+    func returnAndOpen(_ item: Item) {
+        guard !privacyCover, board.items.contains(item) else { return }
+        setPhase(item, .focus)
+        guard warning == nil, board.current?.id == item.id, !board.isMeeting, let link = item.window else { return }
+        if !tracker.openLinkedWindow(link) { feedback = tr("Refocused · window not open") }
+    }
+
+    // These actions are intentionally absent from the command parser, API and
+    // Codex proposals. Resolve the displayed item against the active list only.
+    func draftTaskInSkydive(_ item: Item) {
+        guard !isTesting, !privacyCover, !showCoverIfNeeded(), board.items.contains(item) else { return }
+        let brief = board.skyContext(task: item.id, hideNotes: hideNotes)
+        do {
+            try SkydiveComposer.draft(brief)
+            warning = nil
+            feedback = tr("Drafted in Skydive")
+        } catch { warning = error.localizedDescription }
+    }
+
+    func draftCodexInSkydive(_ answer: String) {
+        guard !isTesting, !privacyCover, !showCoverIfNeeded(), codexWindow?.isVisible == true,
+              answer == codex.shown?.a, !answer.trimmed.isEmpty else { return }
+        do {
+            try SkydiveComposer.draft(String((tr("From Codex:\n") + answer.trimmed).prefix(3000)))
+            codex.issue = nil
+            warning = nil
+            feedback = tr("Drafted in Skydive")
+        } catch { codex.issue = error.localizedDescription }
+    }
+
     func askClear() {
         guard ready, dialog == nil, canClear else { return }
         leaveInput(keepVisible: false)
@@ -647,7 +719,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         clipboard.clearContents()
         guard clipboard.setString(card.text, forType: .string) else { throw Problem(tr("Copy failed")) }
         warning = nil
-        guideRulesDone = false
+        copiedPreset = nil
         guideCopyDone = false
         guideContextDone = false
         feedback = tr("Resume copied") + (card.focus.map { " · #\($0.id)" } ?? "")
@@ -802,11 +874,54 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         } catch { warning = error.localizedDescription; focusField(select: false) }
     }
 
+    private func resetSkydive() {
+        skydiveWatcher.reset()
+        skydiveStatus = .off
+        skydiveListeningSeconds = 0
+        skydiveSilentAlert = false
+    }
+
+    private func updateSkydive(at date: Date, idle: TimeInterval) {
+        guard appearance.skyWatch else {
+            if skydiveStatus != .off { resetSkydive() }
+            return
+        }
+        skydiveWatcher.update(enabled: appearance.skyWatch, at: date, idle: idle, idleStopThreshold: appearance.skyIdleStop)
+        let status = skydiveWatcher.status
+        if skydiveStatus != status || skydiveWatcher.listeningSince == date {
+            if status == .listening { voiceCues.silence() }
+            skydiveStatus = status
+            skydiveSilentAlert = false
+        }
+        let seconds = skydiveWatcher.listeningSince.map { max(0, Int(date.timeIntervalSince($0))) } ?? 0
+        if skydiveListeningSeconds != seconds { skydiveListeningSeconds = seconds }
+        // The mic could pick up a spoken warning. Alert visually, once per
+        // listening episode, and never use speech while Skydive is listening.
+        if !skydiveSilentAlert && skydiveWatcher.silentListeningSeconds >= 60 { skydiveSilentAlert = true }
+    }
+
+    func stopSkydiveNow() {
+        guard !isTesting, !privacyCover, showSkydiveBadge else { return }
+        if !skydiveWatcher.stopListening() { warning = tr("Couldn’t stop Skydive. Check its window.") }
+    }
+
+    private func cue(_ phrase: String) {
+        let allowed = appearance.voice && !board.isMeeting && skydiveStatus != .listening &&
+            !privacyCover && !isTesting && page != .meeting && Date() >= protectUntil
+        voiceCues.speak(phrase, language: appearance.language, allowed: allowed)
+    }
+
+    func codexDidFinish() {
+        if codexWindow?.isVisible != true { cue(tr("Codex answer ready")) }
+    }
+
     func clock() {
         guard ready, !isTesting else { return }
         let date = Date()
+        let idle = WindowTracker.idle
+        updateSkydive(at: date, idle: idle)
         if !board.isMeeting, weekly != nil, Int(date.timeIntervalSince1970) >= nextWeekAttempt { scheduleWeek() }
-        do { try store.sample(at: date, idle: board.isMeeting ? 0 : WindowTracker.idle) }
+        do { try store.sample(at: date, idle: idle, skydive: skydiveStatus) }
         catch { warning = error.localizedDescription }
         guard dialog == nil else { return }
         if board.items.contains(where: { $0.phase == .away }) || date.timeIntervalSince(now) > 12 { now = date }
@@ -835,6 +950,9 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         if !change.events.isEmpty {
             try store.commit(change)
             publish()
+            if let id = change.events.first(where: { $0.action == "Lost focus" })?.item {
+                cue(tr("Return to task #{0}", id))
+            }
         }
     }
 
@@ -843,6 +961,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     }
 
     func link(_ item: Item) {
+        guard !board.isMeeting, !privacyCover, board.items.contains(item) else { return }
         do { try perform(.link(item.id, item.window == nil ? try tracker.bindFront() : nil)) }
         catch { warning = error.localizedDescription }
     }
@@ -985,7 +1104,11 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     }
 
     func publish() {
-        if board.meetingID != store.saved.board.meetingID { closeCodex() }
+        if board.meetingID != store.saved.board.meetingID {
+            voiceCues.silence()
+            resetSkydive()
+            closeCodex()
+        }
         if board.current?.id != store.saved.board.current?.id { suggestion = nil }
         board = store.saved.board
         if weekly != store.week {
@@ -1007,19 +1130,24 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         clearUndo = store.canRestoreClear
         if !clearUndo { beforeClear = nil }
         canUndo = clearUndo || store.saved.previous != nil
-        let n = board.items.filter { $0.phase == .lost }.count
-        status?.button?.title = n == 0 ? "" : " \(n)"
         refreshTooltip()
         layout()
     }
 
     private func refreshTooltip() {
+        let n = privacyCover || Date() < protectUntil ? 0 : board.items.filter { $0.phase == .lost }.count
+        status?.button?.title = n == 0 ? "" : " \(n)"
         status?.button?.toolTip = tr("Threadbar · {0}\n{1} · Input. Right-click for menu.", board.isMeeting ? tr("Meeting") : tr("Personal tasks"), combo)
     }
 
     func request(_ req: Request) throws -> Reply {
         var reply = Reply()
         let method = req.commandMethod
+        // The cover also protects state, history, stats and cached receipts.
+        // Handle hooks below so a covered hook still gets its ignored response.
+        if privacyCover && !["status", "settings", "rules", "instructions", "show", "hide", "guide", "input", "hook"].contains(method) {
+            throw Problem(tr("Your personal list is hidden while sharing."))
+        }
         var operation: Store.OperationKey?
         if method == "run" || method == "batch" {
             let text = req.text ?? ""
@@ -1153,6 +1281,10 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
         case "input": quickInput()
         default: throw Problem(tr("Unknown API method."))
         }
+        if privacyCover {
+            reply.visible = panel.isVisible
+            return reply
+        }
         if reply.receipt != nil {
             reply.duplicate = repeated != nil
             reply.receiptRevision = repeated?.revision ?? revision
@@ -1184,16 +1316,19 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     }
 
     // One reference for the clipboard, read-only API and standalone guide.
-    var skyRules: String {
-        Instructions.rules.replacingOccurrences(of: "Ctrl+Shift+S ", with: skyKeys + " ")
+    var skyRules: String { rules(for: .skydive) }
+    private func rules(for preset: AgentPreset) -> String {
+        preset.rules.replacingOccurrences(of: "Ctrl+Shift+S ", with: skyKeys + " ")
             .replacingOccurrences(of: "Ctrl+Shift+/", with: guideShortcut.isEmpty ? "/help" : "Ctrl+Shift+/")
     }
-    @objc func copyRules() {
+    @objc func copyRules() { copyPreset(.skydive) }
+
+    func copyPreset(_ preset: AgentPreset) {
         clipboard.clearContents()
         guideContextDone = false
         guideCopyDone = false
-        guideRulesDone = clipboard.setString(skyRules, forType: .string)
-        feedback = guideRulesDone ? tr("Copied") : tr("Copy failed")
+        copiedPreset = clipboard.setString(rules(for: preset), forType: .string) ? preset : nil
+        feedback = copiedPreset != nil ? tr("Copied") : tr("Copy failed")
     }
 
     var instructions: String {
@@ -1208,7 +1343,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
     @objc func copyInstructions() {
         clipboard.clearContents()
         guideContextDone = false
-        guideRulesDone = false
+        copiedPreset = nil
         guideCopyDone = clipboard.setString(instructions, forType: .string)
         feedback = guideCopyDone ? tr("Copied") : tr("Copy failed")
     }
@@ -1218,6 +1353,7 @@ final class Driver: NSObject, ObservableObject, NSApplicationDelegate, NSWindowD
 extension Driver {
     @objc func meetingHub() {
         guard ready, dialog == nil else { return }
+        voiceCues.silence()
         if page == .meeting, guidePanel == nil, panel.isVisible, !privacyCover { leaveMeetingHub(); return }
         if privacyCover { panel.orderOut(nil); privacyCover = false }
         meetingReturnHidden = !(guidePanel?.sidebarWasVisible ?? panel.isVisible)

@@ -70,6 +70,7 @@ extension Driver {
         window.hidesOnDeactivate = false
         window.collectionBehavior = [.moveToActiveSpace,.fullScreenAuxiliary,.ignoresCycle]
         codexWindow = window
+        updateWindowSharing()
         codex.owner = self
         let host = NSHostingView(rootView:CodexView(session:codex, meeting:board.isMeeting))
         host.sizingOptions = []
@@ -192,6 +193,9 @@ private struct CodexView: View {
                         if let ms = f.ms { Text(verbatim:"· \(ms) ms").foregroundStyle(mint).fixedSize() }
                     }
                     Spacer()
+                    IconButton("paperplane", tr("Draft answer in Skydive"), color: mint, id: "codex.skydive") {
+                        if let answer = session.shown?.a { session.owner?.draftCodexInSkydive(answer) }
+                    }.disabled((session.shown?.a ?? "").trimmed.isEmpty)
                     IconButton("bolt.fill",tr("Preview proposed commands in Sky"),color:mint,id:"codex.stage"){
                         session.stage()
                     }.disabled(session.shown?.ops?.isEmpty != false || session.busy)
@@ -248,6 +252,7 @@ private struct CodexView: View {
                     .disabled(session.shown?.state != "done")
                 Spacer()
                 Text(session.status).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(session.issue == nil ? soft : .coral)
+                    .help(session.status)
                     .accessibilityIdentifier("threadbar.codex.status")
                 if !session.open {
                     IconButton("arrow.clockwise",tr("Retry"),color:mint,id:"codex.retry"){session.begin()}

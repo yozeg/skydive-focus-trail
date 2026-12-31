@@ -2,7 +2,9 @@ import SwiftUI
 import AppKit
 
 enum TextTool: String, CaseIterable {
-    case note, focusNote, plan, report, fact
+    case note, focusNote, plan, report, fact, ask, correct, lesson
+    static let primary: [Self] = [.note, .focusNote, .plan, .report, .fact]
+    static let more: [Self] = [.ask, .correct, .lesson]
     var glyph: String {
         switch self {
         case .note: return "plus.bubble"
@@ -10,6 +12,9 @@ enum TextTool: String, CaseIterable {
         case .plan: return "list.bullet.clipboard"
         case .report: return "doc.text"
         case .fact: return "checkmark.seal"
+        case .ask: return "questionmark.circle"
+        case .correct: return "pencil.line"
+        case .lesson: return "bookmark.fill"
         }
     }
     var label: String {
@@ -19,13 +24,16 @@ enum TextTool: String, CaseIterable {
         case .plan: return tr("Plan")
         case .report: return tr("Agent report")
         case .fact: return tr("Verified")
+        case .ask: return tr("Needs input")
+        case .correct: return tr("Correction")
+        case .lesson: return tr("Rule")
         }
     }
     func prefix(_ id: Int) -> String {
         switch self {
         case .note: return "@\(id)"
         case .focusNote: return "#\(id)"
-        case .plan, .report, .fact: return "/\(rawValue) \(id)"
+        case .plan, .report, .fact, .ask, .correct, .lesson: return "/\(rawValue) \(id)"
         }
     }
 }
@@ -131,19 +139,39 @@ struct TaskTools: View {
                 let label = active && phase == .focus ? tr("Confirm focus") : phase.toolTitle
                 IconButton(phase.toolIcon, tr("{0} · #{1}", label, item.id),
                            color: active ? phase.color : .muted, size: 13.5,
-                           id: "task.\(item.id).\(phase.rawValue)", selected: active) {
+                           id: "task.\(item.id).\(phase.rawValue)", selected: active, width: 23) {
                     app.setPhase(item, phase)
                 }
             }
             Spacer(minLength: 1)
             Rectangle().fill(Color.panelText.opacity(0.16)).frame(width: 1, height: 15)
             Spacer(minLength: 1)
-            ForEach(TextTool.allCases, id: \.self) { tool in
+            ForEach(TextTool.primary, id: \.self) { tool in
                 IconButton(tool.glyph, tr("{0} · #{1}", tool.label, item.id), color: tool == .note ? .panelText : .muted,
-                           size: 13.5, id: "task.\(item.id).\(tool.rawValue)") {
+                           size: 13.5, id: "task.\(item.id).\(tool.rawValue)", width: 23) {
                     app.compose(.write(item.id, tool))
                 }
             }
+            Menu {
+                ForEach(TextTool.more, id: \.self) { tool in
+                    Button { app.compose(.write(item.id, tool)) } label: {
+                        Label(tool.label + "  /" + tool.rawValue, systemImage: tool.glyph)
+                    }
+                }
+                Divider()
+                Button { app.draftTaskInSkydive(item) } label: {
+                    Label(tr("Draft in Skydive"), systemImage: "paperplane")
+                }
+                if !app.board.isMeeting && item.window != nil {
+                    Button { app.returnAndOpen(item) } label: {
+                        Label(tr("Return & Open"), systemImage: "arrow.up.forward.app")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 14))
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .frame(width: 25, height: 27).accessibilityLabel(tr("More actions"))
+                .accessibilityIdentifier("threadbar.task.\(item.id).more")
             Spacer(minLength: 1)
             Rectangle().fill(Color.panelText.opacity(0.16)).frame(width: 1, height: 15)
             Spacer(minLength: 1)

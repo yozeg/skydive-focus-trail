@@ -95,6 +95,26 @@ struct SessionView: View {
             .background(color.opacity(0.085), in: RoundedRectangle(cornerRadius: 17*u))
     }
 
+    @ViewBuilder private var skydiveMetrics: some View {
+        let totals = current?.totals ?? report.totals
+        let meetings = overall ? app.meetingStats : []
+        let active = meetings.reduce(totals.skydiveActive) { $0 + $1.totals.skydiveActive }
+        let idle = meetings.reduce(totals.skydiveIdle) { $0 + $1.totals.skydiveIdle }
+        if app.appearance.skyWatch || active + idle > 0 {
+            VStack(alignment: .leading, spacing: 7*u) {
+                HStack(spacing: 15*u) {
+                    Label(tr("Skydive active"), systemImage: "waveform").foregroundStyle(Color.mintAccent)
+                    Text(duration(active))
+                    Divider().frame(height: 20*u)
+                    Label(tr("Idle listening"), systemImage: "mic.fill").foregroundStyle(Color.amber)
+                    Text(duration(idle))
+                }.font(.system(size: 18*u, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                Text(tr("Skydive time reflects optional local status observation only.")).foregroundStyle(Color.muted)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22*u).padding(.vertical, 13*u)
+                .background(Color.card, in: RoundedRectangle(cornerRadius: 15*u))
+        }
+    }
+
     private func picker(_ id: String, title: String, detail: String, active: Bool, icon: String, run: @escaping () -> Void) -> some View {
         ZStack {
             HStack(spacing: 14*u) {
@@ -234,6 +254,7 @@ struct SessionView: View {
                         metric("\(summary.returns)", tr("Returns"), "arrow.uturn.backward", .amber)
                         metric("\(sky)", tr("Sky commands"), "bolt.fill", CommandInk.note.color)
                     }
+                    skydiveMetrics
                     table(rows)
                     if !app.guideMessage.isEmpty { Text(app.guideMessage).foregroundStyle(Color.coral) }
                     Text(tr("Sky focus counts time after a task is selected in the Sky editor. Anyone can use that editor."))

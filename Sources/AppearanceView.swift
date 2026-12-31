@@ -9,9 +9,10 @@ struct AppearanceView: View {
     private var style: Appearance { app.appearance }
     @State private var command = ""
     @State private var copied = false
+    @State private var agent = AgentPreset.skydive
 
     var body: some View {
-        VStack(spacing: 20*u) {
+        VStack(spacing: 14*u) {
             HStack(spacing: 14*u) {
                 ThreadMark().scaleEffect(u * 1.35).frame(width: 38*u)
                 Text(Brand.short).font(.system(size: 26*u, weight: .bold))
@@ -31,12 +32,17 @@ struct AppearanceView: View {
                            183, filled:selected) { app.setStyle(";language " + language.rawValue) }
                 }
                 Spacer(minLength:0)
-            }.padding(20*u).background(Color.card,in: RoundedRectangle(cornerRadius:16*u))
-            HStack(alignment:.top,spacing:18*u) {
-                card(tr("Colors"),"paintpalette") { colors }
-                card(tr("Panel layout"),"slider.horizontal.3") { layout }
-                card(tr("Live preview"),"rectangle.on.rectangle") { preview }
+            }.padding(.horizontal,20*u).padding(.vertical,13*u).background(Color.card,in: RoundedRectangle(cornerRadius:16*u))
+            GeometryReader { space in
+                ScrollView {
+                    HStack(alignment:.top,spacing:18*u) {
+                        card(tr("Colors"),"paintpalette") { colors }
+                        card(tr("Panel layout"),"slider.horizontal.3") { layout }
+                        card(tr("Live preview"),"rectangle.on.rectangle") { preview }
+                    }.frame(minHeight: space.size.height)
+                }
             }
+            options
             HStack(spacing: 16*u) {
                 Image(systemName: "terminal").font(.system(size:21*u)).foregroundStyle(Color.mintAccent)
                 TextField(";theme ocean; size 110; width 460",text:$command)
@@ -49,11 +55,11 @@ struct AppearanceView: View {
                        "copy",310) {
                     app.clipboard.clearContents()
                     copied = app.clipboard.setString(style.command, forType:.string)
-                    app.guideRulesDone = false
+                    app.copiedPreset = nil
                     app.guideCopyDone = false
                     app.guideContextDone = false
                 }
-            }.padding(15*u).background(Color.card,in: RoundedRectangle(cornerRadius:15*u))
+            }.padding(11*u).background(Color.card,in: RoundedRectangle(cornerRadius:15*u))
             HStack {
                 Image(systemName:app.styleFailed ? "exclamationmark.circle" : "checkmark.circle")
                 Text(app.styleFeedback.isEmpty ? tr("Changes are saved on this Mac.") : app.styleFeedback)
@@ -63,7 +69,7 @@ struct AppearanceView: View {
             }.frame(height:21*u).foregroundStyle(app.styleFailed ? Color.coral : Color.muted)
         }
         .onChange(of:style) { _,_ in copied = false }
-        .padding(.horizontal,34*u).padding(.vertical,27*u)
+        .padding(.horizontal,34*u).padding(.vertical,19*u)
         .font(.system(size:16*u)).lineLimit(1).minimumScaleFactor(0.76)
     }
 
@@ -80,11 +86,11 @@ struct AppearanceView: View {
     }
 
     private func card<Content:View>(_ title:String,_ symbol:String,@ViewBuilder content:()->Content) -> some View {
-        VStack(alignment:.leading, spacing:16*u) {
+        VStack(alignment:.leading, spacing:11*u) {
             Label(title,systemImage:symbol).font(.system(size:21*u,weight:.semibold))
             Divider()
             content()
-        }.padding(24*u).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+        }.padding(19*u).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
             .background(Color.card,in:RoundedRectangle(cornerRadius:18*u))
             .overlay(RoundedRectangle(cornerRadius:18*u).strokeBorder(Color.line))
     }
@@ -147,6 +153,29 @@ struct AppearanceView: View {
             .toggleStyle(.switch).accessibilityIdentifier("threadbar.settings." + key)
     }
 
+    private var options: some View {
+        let idleStops = [0, 60, 120, 300]
+        return HStack(spacing: 20*u) {
+            toggle("shield", tr("Privacy Shield"), style.shield, app.toggleShield)
+            toggle("notch", tr("Notch-Dock strip"), style.notch) { app.setStyle(style.notch ? ";notch off" : ";notch on") }
+            toggle("voice", tr("Voice cues"), style.voice) { app.setStyle(style.voice ? ";voice off" : ";voice on") }
+            Divider().frame(height: 28*u)
+            toggle("skywatch", tr("Skydive watchdog"), style.skyWatch) {
+                app.setStyle(style.skyWatch ? ";skywatch off" : ";skywatch on")
+            }.help(tr("Uses Accessibility to check Skydive controls only."))
+            Picker(tr("Idle stop"), selection: Binding(get: { style.skyIdleStop }, set: { app.setStyle(";skyidle \($0)") })) {
+                ForEach(idleStops, id: \.self) { value in
+                    Text(value == 0 ? tr("Off") : tr("{0} min", value / 60)).tag(value)
+                }
+                if !idleStops.contains(style.skyIdleStop) {
+                    Text(tr("{0}s", style.skyIdleStop)).tag(style.skyIdleStop)
+                }
+            }.pickerStyle(.menu).disabled(!style.skyWatch)
+                .accessibilityIdentifier("threadbar.settings.skyidle")
+        }.controlSize(.small).padding(.horizontal, 20*u).padding(.vertical, 15*u)
+            .background(Color.card, in: RoundedRectangle(cornerRadius: 15*u))
+    }
+
     private func slider(_ key:String,_ title:String,_ n:Int,_ range:ClosedRange<Int>,_ unit:String) -> some View {
         VStack(spacing:5*u) {
             HStack {
@@ -161,7 +190,7 @@ struct AppearanceView: View {
     }
 
     @ViewBuilder private var preview: some View {
-        VStack(alignment:.leading,spacing:11*u) {
+        VStack(alignment:.leading,spacing:7*u) {
             HStack {
                 Image(systemName:"scope")
                 Text(tr("IN FOCUS · #") + "3").fontWeight(.bold)
@@ -172,18 +201,25 @@ struct AppearanceView: View {
             if style.showNotes { Text(tr("Check spacing and contrast")).foregroundStyle(Color.muted) }
             Divider()
             Label(tr("Return") + " · #2",systemImage:"arrow.uturn.backward.circle.fill").foregroundStyle(Color.coral)
-        }.padding(18*u).frame(width:(333+CGFloat(style.width-408)/4)*u,alignment:.leading)
+        }.padding(12*u).frame(width:(333+CGFloat(style.width-408)/4)*u,alignment:.leading)
             .background(Color.ink,in:RoundedRectangle(cornerRadius:CGFloat(style.radius)*u))
             .opacity(Double(style.opacity)/100)
         Spacer(minLength:4*u)
         Label(tr("Set up Skydive"),systemImage:"bolt.fill").font(.system(size:19*u,weight:.semibold))
-        Text(tr("Append the rules to your existing Custom instructions in ChatGPT. Keep your other instructions."))
-            .lineLimit(4).fixedSize(horizontal:false,vertical:true).foregroundStyle(Color.muted)
-        action(app.guideRulesDone ? "checkmark" : "doc.on.doc",app.guideRulesDone ? tr("Copied") : tr("Copy Skydive instructions"),
-               "rules",385,filled:true) { app.copyRules(); copied = false }
+        Picker(tr("Instruction preset"), selection: $agent) {
+            ForEach(AgentPreset.allCases) { preset in Text(verbatim: preset.title).tag(preset) }
+        }.pickerStyle(.menu).labelsHidden().accessibilityIdentifier("threadbar.settings.preset")
+        if agent == .skydive {
+            Text(tr("Append the rules to your existing Custom instructions in ChatGPT. Keep your other instructions."))
+                .font(.system(size:15*u)).lineLimit(3).fixedSize(horizontal:false,vertical:true).foregroundStyle(Color.muted)
+        }
+        let didCopy = agent == app.copiedPreset
+        let title = agent == .skydive ? tr("Copy Skydive instructions") : tr("Copy rules")
+        action(didCopy ? "checkmark" : "doc.on.doc", didCopy ? tr("Copied") : title,
+               "rules",385,filled:true) { app.copyPreset(agent); copied = false }
         Text(tr("Appearance command")).fontWeight(.semibold)
-        Text(style.command).font(.system(size:13.5*u,design:.monospaced))
-            .foregroundStyle(Color.muted).lineLimit(5).fixedSize(horizontal:false,vertical:true)
+        Text(style.command).font(.system(size:13*u,design:.monospaced))
+            .foregroundStyle(Color.muted).lineLimit(nil).fixedSize(horizontal:false,vertical:true)
             .textSelection(.enabled).accessibilityIdentifier("threadbar.settings.export")
     }
 }

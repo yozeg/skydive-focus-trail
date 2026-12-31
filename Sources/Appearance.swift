@@ -36,6 +36,35 @@ struct Appearance: Equatable, Codable {
     var allIcons = false
     var showNotes = true
     var hints = true
+    var shield = false
+    var notch = false
+    var voice = false
+    var skyWatch = false
+    var skyIdleStop = 0
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        self.init()
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        language = try values.decodeIfPresent(Language.self, forKey: .language) ?? language
+        background = try values.decodeIfPresent(String.self, forKey: .background) ?? background
+        text = try values.decodeIfPresent(String.self, forKey: .text) ?? text
+        accent = try values.decodeIfPresent(String.self, forKey: .accent) ?? accent
+        alert = try values.decodeIfPresent(String.self, forKey: .alert) ?? alert
+        width = try values.decodeIfPresent(Int.self, forKey: .width) ?? width
+        size = try values.decodeIfPresent(Int.self, forKey: .size) ?? size
+        opacity = try values.decodeIfPresent(Int.self, forKey: .opacity) ?? opacity
+        radius = try values.decodeIfPresent(Int.self, forKey: .radius) ?? radius
+        allIcons = try values.decodeIfPresent(Bool.self, forKey: .allIcons) ?? allIcons
+        showNotes = try values.decodeIfPresent(Bool.self, forKey: .showNotes) ?? showNotes
+        hints = try values.decodeIfPresent(Bool.self, forKey: .hints) ?? hints
+        shield = try values.decodeIfPresent(Bool.self, forKey: .shield) ?? shield
+        notch = try values.decodeIfPresent(Bool.self, forKey: .notch) ?? notch
+        voice = try values.decodeIfPresent(Bool.self, forKey: .voice) ?? voice
+        skyWatch = try values.decodeIfPresent(Bool.self, forKey: .skyWatch) ?? skyWatch
+        skyIdleStop = try values.decodeIfPresent(Int.self, forKey: .skyIdleStop) ?? skyIdleStop
+    }
 
     var theme: Theme? { Theme.allCases.first { $0.colors == [background, text, accent, alert] } }
     var light: Bool { Self.luminance(background) > Self.luminance(text) }
@@ -54,6 +83,9 @@ struct Appearance: Equatable, Codable {
     }
 
     func validate() throws {
+        guard skyIdleStop == 0 || (60...900).contains(skyIdleStop) else {
+            throw Problem(tr("Use 0 or 60–900 seconds for idle stop."))
+        }
         guard Self.widthRange.contains(width), Self.sizeRange.contains(size),
               Self.opacityRange.contains(opacity), Self.radiusRange.contains(radius) else {
             throw Problem(tr("Check the size limits in Appearance."))
@@ -112,6 +144,11 @@ struct Appearance: Equatable, Codable {
             case "icons": next.allIcons = try toggle("all","hover")
             case "notes": next.showNotes = try toggle("show","hide")
             case "hints": next.hints = try toggle("on","off")
+            case "shield": next.shield = try toggle("on","off")
+            case "notch": next.notch = try toggle("on","off")
+            case "voice": next.voice = try toggle("on","off")
+            case "skywatch": next.skyWatch = try toggle("on","off")
+            case "skyidle": next.skyIdleStop = try number()
             default: throw invalid
             }
         }
@@ -119,7 +156,10 @@ struct Appearance: Equatable, Codable {
         return next
     }
     var command: String {
-        ";language \(language.rawValue); background \(background); text \(text); accent \(accent); alert \(alert); width \(width); size \(size); opacity \(opacity); radius \(radius); icons \(allIcons ? "all" : "hover"); notes \(showNotes ? "show" : "hide"); hints \(hints ? "on" : "off")"
+        ";language \(language.rawValue); background \(background); text \(text); accent \(accent); alert \(alert)" +
+        "; width \(width); size \(size); opacity \(opacity); radius \(radius); icons \(allIcons ? "all" : "hover")" +
+        "; notes \(showNotes ? "show" : "hide"); hints \(hints ? "on" : "off"); shield \(shield ? "on" : "off")" +
+        "; notch \(notch ? "on" : "off"); voice \(voice ? "on" : "off"); skywatch \(skyWatch ? "on" : "off"); skyidle \(skyIdleStop)"
     }
 
     private static let key = "threadbar.appearance.v1"

@@ -20,6 +20,7 @@ struct TimelinePanel: View {
                     Spacer()
                     TaskMeta(app: app, item: item)
                 }
+                if !app.hideNotes, let lesson = item.lesson { TaskRule(lesson: lesson) }
                 TaskTools(app: app, item: item).padding(.vertical, 7)
             }
             let undone = cancelled

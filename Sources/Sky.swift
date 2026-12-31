@@ -1,6 +1,33 @@
 import AppKit
 import SwiftUI
 
+final class FloatingPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    var dismissInput: (() -> Void)?
+    override func cancelOperation(_ sender: Any?) { dismissInput?() }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           let key = event.charactersIgnoringModifiers?.lowercased(),
+           let editor = firstResponder as? NSTextView {
+            if [36, 76].contains(event.keyCode), let sky = editor as? SkyEditor {
+                if !event.isARepeat, !sky.hasMarkedText() { sky.driver?.submit(yield: true) }
+                return true
+            }
+            switch key {
+            case "a": editor.selectAll(nil)
+            case "c": editor.copy(nil)
+            case "v": editor.pasteAsPlainText(nil)
+            case "x": editor.cut(nil)
+            case "z": editor.undoManager?.undo()
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 // A real multiline editor keeps pasted line breaks. A paste never submits.
 final class SkyEditor: NSTextView {
     weak var driver: Driver?
@@ -152,7 +179,7 @@ extension Driver {
             return
         }
         warning = nil
-        guideRulesDone = false
+        copiedPreset = nil
         guideCopyDone = false
         feedback = id.map { tr("Copied context for #{0}", $0) } ?? tr("Context copied · {0} open", board.items.filter { $0.phase != .done }.count)
     }

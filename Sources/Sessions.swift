@@ -48,6 +48,10 @@ struct FocusTotals: Codable, Equatable {
     var skyCommands = 0
     var panelCommands = 0
     var apiCommands = 0
+    var skydiveActiveSeconds: TimeInterval? = nil
+    var skydiveIdleSeconds: TimeInterval? = nil
+    var skydiveActive: TimeInterval { skydiveActiveSeconds ?? 0 }
+    var skydiveIdle: TimeInterval { skydiveIdleSeconds ?? 0 }
     var total: TaskTime {
         tasks.values.reduce(into: TaskTime()) { $0.add($1) }
     }
@@ -56,6 +60,8 @@ struct FocusTotals: Codable, Equatable {
         skyCommands += other.skyCommands
         panelCommands += other.panelCommands
         apiCommands += other.apiCommands
+        if let seconds = other.skydiveActiveSeconds { skydiveActiveSeconds = skydiveActive + seconds }
+        if let seconds = other.skydiveIdleSeconds { skydiveIdleSeconds = skydiveIdle + seconds }
         for (id, task) in other.tasks { tasks[id, default: TaskTime()].add(task) }
     }
 }
@@ -79,6 +85,9 @@ struct SessionClock {
     private var focus: Int?
     private var lastFocus: Int?
     private var viaSky = false
+    // A personal break can backdate the end to the last input. Keep just the
+    // unconfirmed tail as ranges so a checkpoint never locks in those seconds.
+    private var observations: [(start: Date, end: Date, idle: Bool)] = []
     private(set) var checkpoint: Date
     var id: UUID { session.id }
     var lastAction: Date { session.through }
@@ -89,9 +98,35 @@ struct SessionClock {
         checkpoint = date
     }
 
+    mutating func sample(from start: Date, to end: Date, idle: TimeInterval, skydive: SkydiveStatus = .off) {
+        guard end > start else { return }
+        if !observations.isEmpty, idle <= end.timeIntervalSince(start) {
+            session.totals = observedTotals(through: start)
+            observations.removeAll(keepingCapacity: true)
+        }
+        guard skydive == .working || skydive == .listening else { return }
+        let silent = skydive == .listening && idle >= 30
+        if let last = observations.last, last.end == start, last.idle == silent {
+            observations[observations.count - 1].end = end
+        } else {
+            observations.append((start, end, silent))
+        }
+    }
+
+    private func observedTotals(through date: Date) -> FocusTotals {
+        var totals = session.totals
+        for span in observations where span.start < date {
+            let seconds = min(date, span.end).timeIntervalSince(span.start)
+            if span.idle { totals.skydiveIdleSeconds = totals.skydiveIdle + seconds }
+            else { totals.skydiveActiveSeconds = totals.skydiveActive + seconds }
+        }
+        return totals
+    }
+
     func snapshot(at date: Date) -> WorkSession {
         var copy = session
         copy.through = max(copy.through, date)
+        copy.totals = observedTotals(through: copy.through)
         if let focus {
             let delta = copy.through.timeIntervalSince(session.through)
             copy.totals.tasks[focus, default: TaskTime()].seconds += delta
@@ -102,6 +137,7 @@ struct SessionClock {
 
     mutating func record(_ change: Change) {
         session = snapshot(at: change.now)
+        observations.removeAll(keepingCapacity: true)
         checkpoint = session.through
         let sky = change.source == "Sky"
         for command in change.work {

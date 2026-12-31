@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Carbon.HIToolbox
 
 final class HotKey {
@@ -176,29 +177,246 @@ final class WindowTracker {
     }
 }
 
-final class FloatingPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-    var dismissInput: (() -> Void)?
-    override func cancelOperation(_ sender: Any?) { dismissInput?() }
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           let key = event.charactersIgnoringModifiers?.lowercased(),
-           let editor = firstResponder as? NSTextView {
-            if [36, 76].contains(event.keyCode), let sky = editor as? SkyEditor {
-                if !event.isARepeat, !sky.hasMarkedText() { sky.driver?.submit(yield: true) }
-                return true
+// Shared by the headless session store and the AppKit Accessibility watcher.
+enum SkydiveStatus: String, Codable, Equatable {
+    case off, idle, listening, working
+}
+
+// Share only the bounded traversal. Observing status never needs an editor's
+// value, a window title, selected text, a clipboard or a microphone.
+private struct SkydiveAX {
+    static let bundle = "com.openai.sky.dive"
+    static var running: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first { !$0.isTerminated }
+    }
+
+    private let deadline: TimeInterval
+    init(timeout: TimeInterval) { deadline = ProcessInfo.processInfo.systemUptime + timeout }
+
+    func prepare(_ element: AXUIElement) -> Bool {
+        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+        return remaining > 0 && AXUIElementSetMessagingTimeout(element, Float(remaining)) == .success
+    }
+
+    func string(_ element: AXUIElement, _ key: String) -> String? {
+        var raw: CFTypeRef?
+        guard prepare(element), AXUIElementCopyAttributeValue(element, key as CFString, &raw) == .success else { return nil }
+        return raw as? String
+    }
+
+    func walk(_ app: NSRunningApplication, limit: Int, visit: (AXUIElement, String, AXUIElement) -> Void) {
+        func elements(_ element: AXUIElement, _ key: String, _ count: Int) -> [AXUIElement] {
+            var raw: CFArray?
+            guard count > 0, prepare(element),
+                  AXUIElementCopyAttributeValues(element, key as CFString, 0, count, &raw) == .success else { return [] }
+            return raw as? [AXUIElement] ?? []
+        }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        var queue = elements(root, kAXWindowsAttribute, limit).map { ($0, $0) }
+        var index = 0
+        while index < queue.count && ProcessInfo.processInfo.systemUptime < deadline {
+            let (element, window) = queue[index]
+            index += 1
+            var pid: pid_t = 0
+            guard AXUIElementGetPid(element, &pid) == .success, pid == app.processIdentifier,
+                  let role = string(element, kAXRoleAttribute) else { continue }
+            visit(element, role, window)
+            if [kAXTextAreaRole, kAXTextFieldRole, kAXStaticTextRole, kAXButtonRole].contains(role) { continue }
+            for child in elements(element, kAXChildrenAttribute, limit - queue.count) {
+                queue.append((child, window))
             }
-            switch key {
-            case "a": editor.selectAll(nil)
-            case "c": editor.copy(nil)
-            case "v": editor.pasteAsPlainText(nil)
-            case "x": editor.cut(nil)
-            case "z": editor.undoManager?.undo()
-            default: return super.performKeyEquivalent(with: event)
+        }
+    }
+}
+
+final class SkydiveWatcher {
+    private(set) var status: SkydiveStatus = .off
+    private(set) var listeningSince: Date?
+    private(set) var silentListeningSeconds: TimeInterval = 0
+    private var previous: Date?
+    private var process: pid_t?
+    private var lastStop = Date.distantPast
+    private var autoStopped = false
+    private var enabled = false
+
+    func reset() {
+        enabled = false
+        process = nil
+        status = .off
+        previous = nil
+        listeningSince = nil
+        silentListeningSeconds = 0
+        autoStopped = false
+    }
+
+    // Match control labels, never substrings of arbitrary UI text. In
+    // particular, "Start listening" and "Resume" are not active states.
+    private func inspect(_ app: NSRunningApplication) -> (SkydiveStatus, AXUIElement?) {
+        let ax = SkydiveAX(timeout: 0.12)
+        var result = SkydiveStatus.idle
+        var stops = [AXUIElement]()
+        ax.walk(app, limit: 60) { element, role, _ in
+            let button = role == kAXButtonRole
+            guard button || [kAXBusyIndicatorRole, kAXProgressIndicatorRole, kAXValueIndicatorRole,
+                             kAXLevelIndicatorRole].contains(role) else { return }
+            var stop = false
+            for key in [kAXDescriptionAttribute, kAXTitleAttribute, kAXSubroleAttribute] {
+                guard let value = ax.string(element, key) else { continue }
+                switch value.trimmed.lowercased().trimmingCharacters(in: .punctuationCharacters)
+                    .replacingOccurrences(of: "-", with: " ") {
+                case "stop listening", "pause listening", "stop recording", "mute microphone", "mute mic",
+                     "dejar de escuchar", "arrêter l’écoute", "zuhören beenden", "interrompi ascolto",
+                     "остановить прослушивание":
+                    result = .listening
+                    stop = true
+                case "listening", "recording", "mic active", "microphone active", "active mic", "active microphone",
+                     "mic on", "microphone on", "axlistening", "axmicrophoneactive",
+                     "escuchando", "à l’écoute", "hört zu", "in ascolto", "слушаю":
+                    result = .listening
+                case "pause":
+                    stop = true
+                case "working", "running", "thinking", "stop", "stop action", "stop working", "stop generating",
+                     "stop running", "stop thinking", "axrunning", "axthinking",
+                     "pensando", "réflexion en cours", "denkt nach", "sto pensando", "думаю":
+                    if result != .listening { result = .working }
+                default: break
+                }
             }
+            if button && stop { stops.append(element) }
+        }
+        return (result, result == .listening && stops.count == 1 ? stops.first : nil)
+    }
+
+    func update(enabled: Bool, at now: Date, idle: TimeInterval, idleStopThreshold: Int) {
+        guard enabled, AXIsProcessTrusted(), let app = SkydiveAX.running else { reset(); return }
+        let elapsed = now.timeIntervalSince(previous ?? now)
+        if process != app.processIdentifier || elapsed > 5 || elapsed < 0 { reset() }
+        self.enabled = true
+        process = app.processIdentifier
+        previous = now
+        let (observed, stop) = inspect(app)
+        status = observed
+        guard status == .listening else {
+            listeningSince = nil
+            silentListeningSeconds = 0
+            autoStopped = false
+            return
+        }
+        if listeningSince == nil { listeningSince = now }
+        else if idle >= 30 { silentListeningSeconds += min(elapsed, idle - 30) }
+        if idle < 30 { silentListeningSeconds = 0 }
+        let threshold = Double(idleStopThreshold)
+        guard threshold > 0, !autoStopped, idle >= threshold, silentListeningSeconds >= threshold,
+              now.timeIntervalSince(lastStop) >= 30, WindowTracker.idle >= threshold else { return }
+        autoStopped = true
+        _ = stopListening(app, button: stop)
+    }
+
+    // The manual button rechecks the target. Automatic stops use the exact
+    // scan that established the idle condition, at most once per episode.
+    func stopListening() -> Bool {
+        guard enabled, AXIsProcessTrusted(), let app = SkydiveAX.running, app.processIdentifier == process else { return false }
+        let (observed, stop) = inspect(app)
+        guard observed == status, observed == .listening || observed == .working else { return false }
+        return stopListening(app, button: stop)
+    }
+
+    private func stopListening(_ app: NSRunningApplication, button: AXUIElement?) -> Bool {
+        guard !app.isTerminated, app.bundleIdentifier == SkydiveAX.bundle else { return false }
+        lastStop = Date()
+        if let button {
+            AXUIElementSetMessagingTimeout(button, 0.12)
+            if AXUIElementPerformAction(button, kAXPressAction as CFString) == .success { return true }
+        }
+        // Address both key pairs to this process. Never type into the front app.
+        func escape() -> Bool {
+            guard !app.isTerminated, app.bundleIdentifier == SkydiveAX.bundle,
+                  let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Escape), keyDown: true),
+                  let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Escape), keyDown: false) else { return false }
+            down.flags = []
+            up.flags = []
+            down.postToPid(app.processIdentifier)
+            up.postToPid(app.processIdentifier)
             return true
         }
-        return super.performKeyEquivalent(with: event)
+        guard escape() else { return false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(120)) { [weak self] in
+            guard let self, self.enabled, self.process == app.processIdentifier, AXIsProcessTrusted() else { return }
+            _ = escape()
+        }
+        return true
+    }
+}
+
+enum SkydiveComposer {
+    // Only user-initiated draft buttons call this path. No pasteboard, keyboard
+    // events or submission. Fail closed on ambiguous or unreadable fields.
+    static func draft(_ text: String) throws {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        guard AXIsProcessTrustedWithOptions(options) else {
+            throw Problem(tr("Allow Threadbar in Accessibility, then try again."))
+        }
+        guard let app = SkydiveAX.running else { throw Problem(tr("Open Skydive first.")) }
+        let problem = Problem(tr("Open Skydive’s input field and try again."))
+        let ax = SkydiveAX(timeout: 0.15)
+        var fields = [(editor: AXUIElement, window: AXUIElement, focused: Bool)]()
+        ax.walk(app, limit: 120) { element, role, window in
+            guard role == kAXTextAreaRole || role == kAXTextFieldRole else { return }
+            let subrole = ax.string(element, kAXSubroleAttribute)
+            var writable = DarwinBoolean(false)
+            guard subrole != kAXSecureTextFieldSubrole, subrole != kAXSearchFieldSubrole, ax.prepare(element),
+                  AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &writable) == .success,
+                  writable.boolValue else { return }
+            var raw: CFTypeRef?
+            let focused = ax.prepare(element) &&
+                AXUIElementCopyAttributeValue(element, kAXFocusedAttribute as CFString, &raw) == .success && raw as? Bool == true
+            fields.append((element, window, focused))
+        }
+        let candidates = fields.count > 1 ? fields.filter(\.focused) : fields
+        guard candidates.count == 1, let field = candidates.first,
+              let value = ax.string(field.editor, kAXValueAttribute) else { throw problem }
+        guard value.trimmed.isEmpty else { throw Problem(tr("Skydive already has a draft. Clear it first.")) }
+        guard !app.isTerminated, ax.prepare(field.editor),
+              AXUIElementSetAttributeValue(field.editor, kAXValueAttribute as CFString, text as CFString) == .success else {
+            throw problem
+        }
+        AXUIElementSetAttributeValue(field.editor, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        AXUIElementSetMessagingTimeout(field.window, 0.15)
+        AXUIElementPerformAction(field.window, kAXRaiseAction as CFString)
+        app.activate(options: [])
+    }
+}
+
+final class VoiceCues {
+    private var synthesizer: AVSpeechSynthesizer?
+    private var lastCue = -TimeInterval.infinity
+
+    func silence() { synthesizer?.stopSpeaking(at: .immediate) }
+
+    func speak(_ phrase: String, language: Language, allowed: Bool) {
+        guard allowed else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastCue >= 10 else { return }
+        let synthesizer = self.synthesizer ?? AVSpeechSynthesizer()
+        if synthesizer.isSpeaking { return }
+        let locale: String
+        switch language {
+        case .en: locale = "en-US"
+        case .es: locale = "es-ES"
+        case .fr: locale = "fr-FR"
+        case .de: locale = "de-DE"
+        case .it: locale = "it-IT"
+        case .ru: locale = "ru-RU"
+        }
+        // Use only a voice already installed locally. No download or cloud fallback.
+        guard let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {
+            $0.language == locale && $0.identifier.hasPrefix("com.apple.") && $0.voiceTraits.isEmpty
+        }) else { return }
+        let cue = AVSpeechUtterance(string: phrase)
+        cue.voice = voice
+        cue.volume = 0.4
+        lastCue = now
+        self.synthesizer = synthesizer
+        synthesizer.speak(cue)
     }
 }

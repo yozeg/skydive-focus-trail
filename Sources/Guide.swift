@@ -85,11 +85,12 @@ extension Driver {
         guard ready, dialog == nil, guidePanel == nil, !showCoverIfNeeded(), let screen = GuideWindow.display else { return }
         editingAppearance = false
         guideMessage = ""
-        guideRulesDone = false
+        copiedPreset = nil
         guideCopyDone = false
         guideContextDone = false
         let window = GuideWindow(owner: self, display: screen)
         guidePanel = window
+        updateWindowSharing()
         leaveInput(keepVisible: false)
         panel.orderOut(nil)
         window.orderFrontRegardless()
@@ -218,8 +219,8 @@ private struct GuideSheet: View {
             action(app.board.isMeeting ? "list.clipboard" : "person.2.fill",
                    app.board.isMeeting ? tr("Meeting recap") : (app.key.meetingShortcut.isEmpty ? tr("Meeting") : tr("Meeting · ") + app.key.meetingShortcut),
                    "guide.meeting", width: app.board.isMeeting ? 197 : 226) { app.meetingHub() }
-            action(app.guideRulesDone ? "checkmark" : "list.number",
-                   app.guideRulesDone ? tr("Copied") : tr("Copy rules"), "rules", width: 195) { app.copyRules() }
+            action(app.copiedPreset == .skydive ? "checkmark" : "list.number",
+                   app.copiedPreset == .skydive ? tr("Copied") : tr("Copy rules"), "rules", width: 195) { app.copyRules() }
             action(app.guideCopyDone ? "checkmark" : "doc.on.doc",
                    app.guideCopyDone ? tr("Copied") : tr("All commands"), "instructions", width: 177) {
                 app.copyInstructions()
@@ -285,7 +286,7 @@ private struct GuideSheet: View {
                 .frame(width: width, alignment: .leading)
             Text(meaning).font(.system(size: 16*u)).foregroundStyle(text)
                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
-        }.lineLimit(1).minimumScaleFactor(0.80).frame(height: 29*u)
+        }.lineLimit(1).minimumScaleFactor(0.80).frame(height: 26*u)
             .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 
@@ -313,6 +314,9 @@ private struct GuideSheet: View {
             command(TextTool.plan.glyph, tr("/plan 3 text"), tr("Pin the next step"))
             command(TextTool.report.glyph, tr("/report 3 text"), tr("Agent report"))
             command(TextTool.fact.glyph, tr("/fact 3 text"), tr("Verified result"))
+            command(TextTool.ask.glyph, tr("/ask 3 question"), tr("Needs input"))
+            command(TextTool.correct.glyph, tr("/correct 3 fact"), tr("Correction"))
+            command(TextTool.lesson.glyph, tr("/lesson 3 rule"), tr("Rule"))
             command("arrow.uturn.backward", "/undo", tr("Undo up to 10 edits or batches"))
             Spacer(minLength: 4*u)
             description(tr("Check IDs. Combine commands on one line\n#3 ;; @7 check the date\nVerify the receipt. Retries within 8s are ignored."))
@@ -321,6 +325,7 @@ private struct GuideSheet: View {
 
     private var statuses: some View {
         column(tr("Status and attention")) {
+            command("arrow.uturn.left", "/back", tr("Return to the previous open task"))
             command(Phase.waiting.toolIcon, "/wait 3", tr("Waiting for a reply"))
             command(Phase.paused.toolIcon, "/pause 3", tr("Pause intentionally"))
             command(Phase.queue.toolIcon, "/queue 3", tr("Queue task"))
@@ -358,11 +363,12 @@ private struct GuideSheet: View {
             label(tr("Batches and context"))
             command("bolt.fill", "/sky", tr("Open batch input"))
             command("bolt.slash", "/sky off", tr("Exit Sky · Esc"))
+            command("doc.on.clipboard", "/resume", tr("Copy the resume card"))
             command("doc.on.clipboard", "/context", tr("Copy tasks and weekly brief"))
             command("chart.bar.fill", "/stats", tr("Sessions"))
             command("questionmark.circle", "/help", tr("Open this guide"))
             Spacer(minLength: 4*u)
-            description(tr("Unknown name? Use /to ? or /by ?.\nRun /meet, /end, /summary, /sky, /context, /help, /undo and /clear separately."))
+            description(tr("Unknown name? Use /to ? or /by ?.\nRun /meet, /end, /summary, /sky, /resume, /context, /help, /undo and /clear separately."))
         }
     }
 
